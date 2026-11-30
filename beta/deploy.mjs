@@ -7,7 +7,7 @@ const account = process.env.CLOUDFLARE_ACCOUNT_ID
 const token = process.env.CLOUDFLARE_API_TOKEN
 if (!account || !token) throw new Error('Set CLOUDFLARE_ACCOUNT_ID and a Workers Scripts write API token.')
 const directory = await mkdtemp(join(tmpdir(), 'timetable-beta-upload-'))
-const names = ['worker', 'auth', 'model', 'presets', 'workspace', 'assets', 'logo'].map(name => name + '.mjs')
+const names = ['worker', 'auth', 'model', 'presets', 'workspace', 'publication', 'assets', 'logo'].map(name => name + '.mjs')
 const url = `https://api.cloudflare.com/client/v4/accounts/${account}/workers/scripts/timetable-collaborative-beta`
 
 try {

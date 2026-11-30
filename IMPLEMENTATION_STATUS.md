@@ -1,11 +1,20 @@
 # Timetable Creator 3.0 beta
 
-## Milestone and deployment
+## Draft publishing and public embeds
+
+- Build **3.0 beta 4** (`3.0.0-beta.4`) is on `feature/published-timetable-embeds`, based on `0b67c768fc2f8bf26b2ebcf28c9a63e6f9a12ada` from the collaborative branch. Cloudflare deployment verification is pending.
+- Open **Preview & publish** from the selected pool. The preview uses the customer renderer, compares the saved draft to the current publication, and expires after 15 minutes. Confirmation checks the preview against both the pool's draft revision and the current publication. Other pools' draft changes can continue while the preview is open.
+- Each centre's existing SQLite Durable Object stores up to six publications per pool. Restoring the previous publication appends a history entry and leaves the draft intact. Pool renames and archives in the editor leave the current publication live. A new publication can change the public title at the original URL.
+- Staff can copy the pool or centre link and iframe code. A pool URL uses its stable pool ID. The centre page shows published pools in alphabetical order. The standalone and framed customer views use the same data and refresh every 20 seconds while open. The Today view uses Europe/London. Public embeds accept HTTPS parent pages, with HTTP enabled for local testing.
+- Public responses expose the pool ID and published name, title, subtitle, address, admissions text, hours, and customer session information. Booking IDs, editor settings, authentication and both histories stay private. Existing centre timetables start unpublished.
+- Local checks passed for the Worker suite, beta browser and PDF regression, publication browser suite, and all four original browser regressions. Chromium needed a local fontconfig fixture for usable text and PDFs.
+
+## Earlier collaborative beta milestone and deployment
 
 - Foundation through recovery and polish are implemented on `feature/collaborative-workspaces`.
-- Build **3.0 beta 3** is live at <https://timetable.alexbalsillie.com/beta>. The separate Worker is `timetable-collaborative-beta`, with one SQLite Durable Object namespace and an object per centre. Separate objects in that namespace handle login throttling.
+- Build **3.0 beta 3** went live at <https://timetable.alexbalsillie.com/beta>. The separate Worker is `timetable-collaborative-beta`, with one SQLite Durable Object namespace and an object per centre. Separate objects in that namespace handle login throttling.
 - The production custom domain Worker remains the origin. Cloudflare routes only the exact `/beta` path and `/beta/*` to the beta Worker. Its workers.dev and preview URLs are disabled.
-- Latest deployed code commit is `cd5a790c691a2910dda73e261a449df17203880a`. Cloudflare deployment ID is `97c81cd58b664ca5a791c505436e6712`. Use `git rev-parse HEAD` for the current checkout, including this status update.
+- The deployed code commit for beta 3 was `cd5a790c691a2910dda73e261a449df17203880a`. Cloudflare deployment ID is `97c81cd58b664ca5a791c505436e6712`. Use `git rev-parse HEAD` for the current checkout, including this status update.
 - Synthetic bookings only. The initial East Sands Cloudflare smoke write was removed from the active timetable after verification.
 
 ## Functionality
@@ -33,7 +42,7 @@
 
 ## Running and resuming
 
-1. Check out `feature/collaborative-workspaces` with Node.js 22 or later. Run `npm ci`, then `npx playwright install chromium`. Install Poppler's `pdfinfo`, `pdftotext`, and `pdfimages` for PDF assertions.
+1. Check out `feature/published-timetable-embeds` with Node.js 22 or later. Run `npm ci`, then `npx playwright install chromium`. Install Poppler's `pdfinfo`, `pdftotext`, and `pdfimages` for PDF assertions.
 2. Run `npm run test:beta`. Run `npm run dev:beta` for a locally persisted workspace at `http://localhost:8787/beta/`. The local credentials are written to the ignored `.beta-local/passphrases.json`.
 3. To rotate the live credentials, run `node beta/credentials.mjs` with a private output directory outside the repository. In the Cloudflare dashboard open `timetable-collaborative-beta` → Settings → Variables and Secrets. Replace the encrypted `BETA_CREDENTIALS` value with the complete contents of `verifiers.json`. Keep the passphrases file private. Rotation invalidates existing sessions and leaves timetable data intact.
 4. To update the beta Worker, set `CLOUDFLARE_ACCOUNT_ID` and a Workers Scripts Write `CLOUDFLARE_API_TOKEN`, then run `node beta/deploy.mjs` after testing. The uploader targets only the beta Worker and retains its secret and SQLite binding. The Cloudflare route configuration is already in place. Run `npm run build:beta` to generate the bundle without deploying.

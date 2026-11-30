@@ -23,17 +23,26 @@ export const settings = {
 
 export const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 export const centres = presets.centres
+export const demoCentre = {
+  venueName: 'Demonstration Leisure Centre',
+  subtitle: 'Sample timetable · synthetic sessions',
+  venueAddress: '',
+  hours: days.map(() => ['09:00', '18:00']),
+}
+export function centreDetails(id) {
+  return id === 'demo' ? demoCentre : Object.hasOwn(centres, id) ? centres[id] : null
+}
 
 export function defaultPool(centreId, id, name) {
-  const centre = centres[centreId]
+  const centre = centreDetails(centreId)
   const values = {
     title: name === 'Main Pool' ? 'Main Pool Timetable' : name,
     subtitle: centre.subtitle,
     venueName: centre.venueName,
     venueAddress: centre.venueAddress,
-    admissionsPolicy: presets.policy,
+    admissionsPolicy: centreId === 'demo' ? '' : presets.policy,
     footerContactMarkdown: [`**${centre.venueName}**`, centre.address, centre.phone].filter(Boolean).join('\n'),
-    footerPolicyMarkdown: '**Admission policy**\n' + presets.policy,
+    footerPolicyMarkdown: centreId === 'demo' ? '' : '**Admission policy**\n' + presets.policy,
     laneCount: 4,
     interval: 15,
   }

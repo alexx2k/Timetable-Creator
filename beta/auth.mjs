@@ -11,7 +11,7 @@ export async function digest(value) {
   return hex(await crypto.subtle.digest('SHA-256', encoder.encode(value)))
 }
 
-async function verifier(pepper, passphrase) {
+export async function verifier(pepper, passphrase) {
   const key = await crypto.subtle.importKey('raw', encoder.encode(pepper), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
   return hex(await crypto.subtle.sign('HMAC', key, encoder.encode(passphrase)))
 }
@@ -19,7 +19,17 @@ async function verifier(pepper, passphrase) {
 export function credentials(env) {
   try {
     const config = JSON.parse(env.BETA_CREDENTIALS)
-    return /^[a-f0-9]{64}$/.test(config.pepper) && config.centres ? config : null
+    if (!/^[a-f0-9]{64}$/.test(config.pepper) || !config.centres) return null
+    if (env.BETA_DEMO_CREDENTIALS) {
+      try {
+        const demo = JSON.parse(env.BETA_DEMO_CREDENTIALS)
+        if (/^[a-f0-9]{64}$/.test(demo.pepper) && /^[a-f0-9]{64}$/.test(demo.verifier)) {
+          config.demoPepper = demo.pepper
+          config.centres.demo = demo.verifier
+        }
+      } catch {}
+    }
+    return config
   } catch {
     return null
   }
@@ -27,11 +37,13 @@ export function credentials(env) {
 
 export async function matchCentre(config, centres, passphrase) {
   const candidate = await verifier(config.pepper, passphrase)
+  const demoCandidate = config.demoPepper && await verifier(config.demoPepper, passphrase)
   let match = null
   for (const id of Object.keys(centres)) {
     const expected = config.centres[id] || ''
-    let mismatch = expected.length ^ candidate.length
-    for (let index = 0; index < 64; index++) mismatch |= (expected.charCodeAt(index) || 0) ^ candidate.charCodeAt(index)
+    const actual = id === 'demo' && demoCandidate ? demoCandidate : candidate
+    let mismatch = expected.length ^ actual.length
+    for (let index = 0; index < 64; index++) mismatch |= (expected.charCodeAt(index) || 0) ^ actual.charCodeAt(index)
     if (mismatch === 0) match = id
   }
   return match

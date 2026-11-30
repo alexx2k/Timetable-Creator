@@ -42,3 +42,10 @@
 .beta-dialog form button { justify-self: start; }
 .beta-workspace .beta-bar { padding-right: max(88px, 6vw); }
 .beta-workspace .beta-closure { font-size: 9px; }
+.beta-publication-status { flex: 0 0 auto; padding: 0 .5rem; font-size: .85rem; }
+.beta-dialog.beta-publication-dialog { width: min(1100px, calc(100% - 24px)); }
+.beta-customer-preview { border: 1px solid #aab8c3; border-radius: 6px; }
+.beta-publication-dialog p[role="status"]:empty { display: none; }
+.beta-publication-history { margin-top: 1rem; }
+.beta-publication-history summary { cursor: pointer; }
+.beta-publication-dialog textarea { width: 100%; min-height: 5em; }

@@ -1,8 +1,10 @@
 import { DurableObject } from 'cloudflare:workers'
-import { bookingDuringClosure, centres, defaultPool, entityId, validChange, validOp, validRoster } from './model.mjs'
-import { credentials } from './auth.mjs'
+import { bookingDuringClosure, centreDetails, defaultPool, entityId, validChange, validOp, validRoster } from './model.mjs'
+import { customerSnapshot, customerView, publicationChanges, publicationLimit } from './publication.mjs'
+import { credentials, verifier } from './auth.mjs'
 
 const HISTORY_LIMIT = 120
+const PREVIEW_MINUTES = 15
 const BODY_LIMIT = 3_000_000
 const result = (value, status = 200) => Response.json(value, { status })
 
@@ -48,6 +50,11 @@ export class Workspace extends DurableObject {
       CREATE TABLE IF NOT EXISTS receipt (id TEXT PRIMARY KEY, rev INTEGER NOT NULL, ts INTEGER NOT NULL);
       CREATE INDEX IF NOT EXISTS receipt_ts ON receipt (ts);
       CREATE INDEX IF NOT EXISTS session_expires ON session (expires);
+      CREATE TABLE IF NOT EXISTS publication (
+        id INTEGER PRIMARY KEY, pool TEXT NOT NULL, saved INTEGER NOT NULL, source INTEGER NOT NULL,
+        restored_from INTEGER, snapshot TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS publication_pool ON publication (pool, id DESC);
       CREATE TABLE IF NOT EXISTS login_limit (id INTEGER PRIMARY KEY CHECK (id = 1), expires INTEGER NOT NULL, attempts INTEGER NOT NULL);
     `)
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'))
@@ -89,7 +96,8 @@ export class Workspace extends DurableObject {
   snapshot(centre) {
     const roster = this.entity('roster')
     return {
-      type: 'snapshot', centre, ...this.work(),
+      type: 'snapshot', centre, centreName: centreDetails(centre).venueName, ...this.work(),
+      publications: this.publicationStatuses(),
       entries: [['roster', roster.value, roster.rev], ...roster.value.flatMap(pool => this.entries(pool.id))],
     }
   }
@@ -125,11 +133,15 @@ export class Workspace extends DurableObject {
   }
 
   async fetch(request) {
-    const action = new URL(request.url).pathname.slice(1)
+    const url = new URL(request.url)
+    const action = url.pathname.slice(1)
     if (action === 'throttle') return this.allowLogin()
     const centre = request.headers.get('X-Beta-Centre')
+    if (action === 'published' && request.method === 'GET' && centreDetails(centre)) {
+      return this.published(centre, url.searchParams.get('pool'))
+    }
     const token = request.headers.get('X-Beta-Token')
-    if (!Object.hasOwn(centres, centre) || !/^[a-f0-9]{64}$/.test(token || '')) return result({ error: 'Sign in to continue.' }, 401)
+    if (!centreDetails(centre) || !/^[a-f0-9]{64}$/.test(token || '')) return result({ error: 'Sign in to continue.' }, 401)
     if (action === 'start') {
       const generation = credentials(this.env)?.centres[centre]
       const expires = Number(request.headers.get('X-Beta-Expiry'))
@@ -147,7 +159,7 @@ export class Workspace extends DurableObject {
     }
     if (action === 'session') return result({ centre })
     if (action === 'state') return result(this.snapshot(centre))
-    if (action === 'history') return result(this.history(new URL(request.url).searchParams.get('pool')))
+    if (action === 'history') return result(this.history(url.searchParams.get('pool')))
     if (action === 'live' && request.headers.get('Upgrade')?.toLowerCase() === 'websocket') {
       const [client, server] = Object.values(new WebSocketPair())
       this.ctx.acceptWebSocket(server)
@@ -155,6 +167,17 @@ export class Workspace extends DurableObject {
       this.send(server, this.snapshot(centre))
       this.presence()
       return new Response(null, { status: 101, webSocket: client })
+    }
+    if (action === 'publication-preview' || action === 'publication') {
+      try {
+        if (action === 'publication-preview') return result(await this.preview(url.searchParams.get('pool'), token))
+        let body
+        try { body = await readJson(request, 2048) } catch { throw new Rejected('Invalid publication request.') }
+        return result(await this.changePublication(centre, token, body))
+      } catch (error) {
+        if (error instanceof Rejected) return result({ error: error.message }, error.status)
+        throw error
+      }
     }
     if (action === 'operation') {
       let op
@@ -169,6 +192,103 @@ export class Workspace extends DurableObject {
       }
     }
     return result({ error: 'Page not found.' }, 404)
+  }
+
+  publicDraft(poolId) {
+    if (!entityId.test(poolId || '')) throw new Rejected('Invalid timetable.')
+    const pool = this.entity('roster').value.find(item => item.id === poolId && !item.archived)
+    if (!pool) throw new Rejected('This draft is archived or unavailable.', 409)
+    const entries = this.entries(poolId)
+    return { revision: entries.reduce((latest, [, , rev]) => Math.max(latest, rev), 0), snapshot: customerSnapshot(pool, entries) }
+  }
+
+  publicationStatuses() {
+    return this.sql.exec(`
+      SELECT pool, id, saved, source FROM publication
+      WHERE id IN (SELECT MAX(id) FROM publication GROUP BY pool)
+    `).toArray()
+  }
+
+  publicationHistory(pool) {
+    return this.sql.exec(
+      'SELECT id, saved, source, restored_from AS restoredFrom FROM publication WHERE pool = ? ORDER BY id DESC', pool,
+    ).toArray()
+  }
+
+  published(centre, pool) {
+    if (pool !== null && !entityId.test(pool)) return result({ error: 'Timetable unavailable.' }, 404)
+    const rows = pool === null
+      ? this.sql.exec(`
+        SELECT pool, snapshot FROM publication
+        WHERE id IN (SELECT MAX(id) FROM publication GROUP BY pool)
+        ORDER BY pool
+      `).toArray()
+      : [this.row('SELECT pool, snapshot FROM publication WHERE pool = ? ORDER BY id DESC LIMIT 1', pool)].filter(Boolean)
+    if (!rows.length) return result({ error: 'No published timetable is available.' }, 404)
+    const pools = rows.map(row => customerView(row.pool, JSON.parse(row.snapshot)))
+    return result({ centreName: centreDetails(centre).venueName, pools: pools.sort((a, b) => a.name.localeCompare(b.name)) })
+  }
+
+  previewProof(token, claims) {
+    return verifier(credentials(this.env).pepper, JSON.stringify([token, ...claims]))
+  }
+
+  async preview(pool, token) {
+    const draft = this.publicDraft(pool)
+    const current = this.row('SELECT id, snapshot FROM publication WHERE pool = ? ORDER BY id DESC LIMIT 1', pool)
+    const expires = Date.now() + PREVIEW_MINUTES * 60_000
+    const claims = [pool, draft.revision, current?.id || 0, expires]
+    const history = this.publicationHistory(pool)
+    const changes = publicationChanges(current && JSON.parse(current.snapshot), draft.snapshot)
+    const proof = await this.previewProof(token, claims)
+    return {
+      pool: customerView(pool, draft.snapshot), history, changes,
+      preview: { revision: draft.revision, current: current?.id || 0, expires, proof },
+    }
+  }
+
+  async changePublication(centre, token, body) {
+    if (!body || typeof body.pool !== 'string' || !entityId.test(body.pool) ||
+        !Number.isSafeInteger(body.current) || body.current < 0) throw new Rejected('Invalid publication request.')
+    const { pool, command, current, revision, expires, proof, target } = body
+    const stale = 'The draft or current publication changed, or the preview expired. Refresh the preview to continue.'
+    if (command === 'publish') {
+      if (!Number.isSafeInteger(revision) || !Number.isSafeInteger(expires) || expires < Date.now() ||
+          await this.previewProof(token, [pool, revision, current, expires]) !== proof) throw new Rejected(stale, 409)
+    } else if (command !== 'restore' || !Number.isSafeInteger(target)) {
+      throw new Rejected('Invalid publication request.')
+    }
+    if (!this.validSession(centre, token)) throw new Rejected('Sign in to continue.', 401)
+    const status = this.ctx.storage.transactionSync(() => {
+      const latest = this.sql.exec('SELECT id, source, snapshot FROM publication WHERE pool = ? ORDER BY id DESC LIMIT 2', pool).toArray()
+      if ((latest[0]?.id || 0) !== current) throw new Rejected(stale, 409)
+      let source, snapshot, restoredFrom
+      if (command === 'publish') {
+        const draft = this.publicDraft(pool)
+        if (draft.revision !== revision) throw new Rejected(stale, 409)
+        source = revision
+        snapshot = JSON.stringify(draft.snapshot)
+        restoredFrom = null
+      } else {
+        const previous = latest[1]
+        if (!previous || previous.id !== target) throw new Rejected('Refresh the publication history and try again.', 409)
+        source = previous.source
+        snapshot = previous.snapshot
+        restoredFrom = target
+      }
+      const saved = Date.now()
+      const { id } = this.row(
+        'INSERT INTO publication (pool, saved, source, restored_from, snapshot) VALUES (?, ?, ?, ?, ?) RETURNING id',
+        pool, saved, source, restoredFrom, snapshot,
+      )
+      this.sql.exec(
+        'DELETE FROM publication WHERE pool = ? AND id NOT IN (SELECT id FROM publication WHERE pool = ? ORDER BY id DESC LIMIT ?)',
+        pool, pool, publicationLimit,
+      )
+      return { pool, id, saved, source }
+    })
+    for (const socket of this.liveSockets()) this.send(socket, { type: 'publication', status })
+    return status
   }
 
   send(socket, info) {

@@ -2,7 +2,7 @@
 
 const beta = {
   centre: '', pool: '', revision: 0, saved: 0, editors: 0,
-  records: new Map(), view: new Map(), queue: [], rejected: [], undo: [], redo: [],
+  centreName: '', publications: new Map(), records: new Map(), view: new Map(), queue: [], rejected: [], undo: [], redo: [],
   socket: null, connected: false, retry: 500, sending: false, renderPending: false,
 };
 const betaSettings = [
@@ -58,6 +58,7 @@ function updateBetaStatus() {
   for (const id of ['footerMarkdownOverlay', 'deleteConfirmOverlay', 'bookingContextMenu']) $(id).inert = !beta.connected;
   $('undoBtn').disabled = !beta.connected || beta.queue.length > 0 || !beta.undo.some(item => item.pool === beta.pool);
   $('redoBtn').disabled = !beta.connected || beta.queue.length > 0 || !beta.redo.some(item => item.pool === beta.pool);
+  checkPublicationPreview();
 }
 
 function activePools(records = beta.records) {
@@ -162,6 +163,8 @@ function refreshBetaEditor(force = false) {
 
 function acceptEntries(message) {
   if (message.type === 'snapshot') {
+    beta.centreName = message.centreName;
+    beta.publications = new Map(message.publications.map(status => [status.pool, status]));
     beta.records = new Map(message.entries.map(([key, value, rev]) => [key, { value, rev }]));
     beta.revision = message.revision;
     beta.saved = message.saved;
@@ -197,6 +200,14 @@ function attachWorkspaceSocket() {
       updateBetaStatus();
       return;
     }
+    if (message.type === 'publication') {
+      if ((beta.publications.get(message.status.pool)?.id || 0) < message.status.id) {
+        beta.publications.set(message.status.pool, message.status);
+      }
+      renderPoolTabs();
+      checkPublicationPreview();
+      return;
+    }
     if (message.type === 'snapshot') {
       clearTimeout(healthCheck);
       heartbeat = setInterval(() => {
@@ -205,7 +216,7 @@ function attachWorkspaceSocket() {
       }, 25_000);
     }
     acceptEntries(message);
-    if (message.type === 'snapshot') $('beta-centre').textContent = CENTRES[beta.centre].venueName;
+    if (message.type === 'snapshot') $('beta-centre').textContent = beta.centreName;
     refreshBetaEditor();
     transmitPending();
   });
@@ -376,6 +387,8 @@ function uiButton(label, action, className = 'secondary') {
 
 function showBetaDialog(title) {
   if (betaDialog.open) betaDialog.close();
+  closePublicationPreview();
+  betaDialog.classList.remove('beta-publication-dialog');
   const heading = document.createElement('h2');
   heading.id = 'beta-dialog-title';
   heading.textContent = title;
@@ -438,7 +451,8 @@ function showPoolActions(pool) {
     uiButton('Move left', () => { betaDialog.close(); poolCommand('move', pool.id, { direction: -1 }); }),
     uiButton('Move right', () => { betaDialog.close(); poolCommand('move', pool.id, { direction: 1 }); }),
     uiButton('Archive', () => {
-      if (!confirm(`Archive ${pool.name}? You can restore it from Archived timetables.`)) return;
+      const note = beta.publications.has(pool.id) ? ' The published timetable will remain live.' : '';
+      if (!confirm(`Archive ${pool.name}? You can restore it from Archived timetables.` + note)) return;
       betaDialog.close();
       poolCommand('archive', pool.id);
     }),
@@ -467,10 +481,11 @@ function showArchived() {
 function renderPoolTabs() {
   const tabs = $('beta-tabs');
   const active = activePools();
-  const signature = JSON.stringify([active, beta.pool, beta.rejected.length]);
+  const selected = active.find(pool => pool.id === beta.pool);
+  const label = selected && publicationLabel(selected.id);
+  const signature = JSON.stringify([active, beta.pool, beta.rejected.length, label]);
   if (tabs.dataset.signature === signature) return;
   tabs.dataset.signature = signature;
-  const selected = active.find(pool => pool.id === beta.pool);
   const buttons = active.map(pool => {
     const button = uiButton(pool.name, () => {
       beta.pool = pool.id;
@@ -480,7 +495,14 @@ function renderPoolTabs() {
     return button;
   });
   buttons.push(uiButton('+ New pool', () => namePool('create')));
-  if (selected) buttons.push(uiButton('Timetable actions', () => showPoolActions(selected)));
+  if (selected) {
+    buttons.push(uiButton('Timetable actions', () => showPoolActions(selected)));
+    buttons.push(uiButton('Preview & publish', () => showPublication(selected.id), ''));
+    const status = document.createElement('span');
+    status.className = 'beta-publication-status';
+    status.textContent = label;
+    buttons.push(status);
+  }
   buttons.push(uiButton('Archived timetables', showArchived), uiButton('Version history', showVersionHistory));
   if (beta.rejected.length) buttons.push(uiButton('Review edits', reviewRejected));
   tabs.replaceChildren(...buttons);
@@ -884,5 +906,3 @@ async function retryBetaSession() {
     setTimeout(retryBetaSession, 5000);
   }
 }
-
-startBeta();
