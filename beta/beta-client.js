@@ -880,6 +880,7 @@ function betaBind() {
 async function startBeta() {
   betaBind();
   updateBetaStatus();
+  if (await betaSignIn.ready) return;
   try {
     const response = await fetch('api/session', { signal: AbortSignal.timeout(6000) });
     if (response.status === 401) return location.reload();

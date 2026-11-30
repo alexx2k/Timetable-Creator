@@ -11,7 +11,7 @@ const { version } = JSON.parse(await readFile(resolve(root, 'package.json'), 'ut
 const label = version.replace(/^([0-9]+\.[0-9]+)\.0-beta\./, '$1 beta ')
 const rawHtml = await readFile(resolve(root, 'index.html'), 'utf8')
 const index = rawHtml
-  .replace(/<script>\s*try\s*\{[\s\S]*?<\/script>/, '')
+  .replace(/<script>\s*try\s*\{[\s\S]*?<\/script>/, '<script src="/beta/js/login.js"></script>')
   .replace('data-app-version="2.2"', `data-app-version="${version}"`)
   .replace('</head>', '<link rel="stylesheet" href="css/beta.css">\n<link rel="stylesheet" href="css/public-timetable.css">\n</head>')
   .replace('<script src="js/boot.js"></script>', '<script src="js/public-renderer.js"></script><script src="js/beta-client.js"></script><script src="js/publication-client.js"></script>')

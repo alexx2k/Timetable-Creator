@@ -1,9 +1,15 @@
 # Timetable Creator 3.0 beta
 
+## Direct staff sign-in links
+
+- Build **3.0 beta 5** (`3.0.0-beta.5`) accepts links in the form `/beta/#PASS_PHRASE`, with the passphrase URL-encoded. It opens the corresponding centre using the existing sign-in endpoint. When the browser already has a staff session, a valid link switches it to the requested centre.
+- The page removes the fragment before sending the sign-in request. Invalid links show an error and manual sign-in is available as before. Each link grants the same access as its passphrase and inherits passphrase rotation.
+- Local Chromium verified signed-out and signed-in links, the redirect for a link without a trailing slash, URL cleanup before the POST, and malformed and incorrect passphrases. Deployment verification is pending.
+
 ## Draft publishing and public embeds
 
 - Build **3.0 beta 4** (`3.0.0-beta.4`) is on `feature/published-timetable-embeds`, based on `0b67c768fc2f8bf26b2ebcf28c9a63e6f9a12ada` from the collaborative branch.
-- Build commit `2dafa65af015922ea9255060ec5710763b28472a` is live at <https://timetable.alexbalsillie.com/beta> on `timetable-collaborative-beta`. The active Cloudflare deployment is `37dac994-de7e-4cbb-bc46-fd455134e3a6`, version `bfbcfa10-ef7b-4cbf-9880-8315c9d15cdf`. It uses the original beta SQLite namespace and staff credential binding.
+- Build commit `2dafa65af015922ea9255060ec5710763b28472a` went live at <https://timetable.alexbalsillie.com/beta> on `timetable-collaborative-beta`. The beta 4 Cloudflare deployment was `37dac994-de7e-4cbb-bc46-fd455134e3a6`, version `bfbcfa10-ef7b-4cbf-9880-8315c9d15cdf`. It uses the original beta SQLite namespace and staff credential binding.
 - Open **Preview & publish** from the selected pool. The preview uses the customer renderer, compares the saved draft to the current publication, and expires after 15 minutes. Confirmation checks the preview against both the pool's draft revision and the current publication. Other pools' draft changes can continue while the preview is open.
 - Each centre's existing SQLite Durable Object stores up to six publications per pool. Restoring the previous publication appends a history entry and leaves the draft intact. Pool renames and archives in the editor leave the current publication live. A new publication can change the public title at the original URL.
 - Staff can copy the pool or centre link and iframe code. A pool URL uses its stable pool ID. The centre page shows published pools in alphabetical order. The standalone and framed customer views use the same data and refresh every 20 seconds while open. The Today view uses Europe/London. Public embeds accept HTTPS parent pages, with HTTP enabled for local testing.
