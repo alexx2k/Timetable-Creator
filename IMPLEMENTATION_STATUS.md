@@ -5,7 +5,8 @@
 - Build **3.0 beta 6** (`3.0.0-beta.6`) defaults to an editor-style grid on public links, embeds and staff previews. **List view** switches to the original published layout. Both views use the same publication and retain Today and Full week controls. The selected format persists while an open page receives updates.
 - The grid shows published session times, colours, pool coverage and closed periods. Small screens start on Today and the grid scrolls horizontally.
 - New publications store the grid interval, lane count and session positions alongside the existing customer fields. Older publications use a 15-minute grid and infer lane count from published sessions, with a minimum of four. A fresh publication uses the draft’s exact settings. No draft reads are needed for either customer view.
-- Deployment verification is pending.
+- Build commit `370d720cf25e3ba72fd6b457c80c52253a61b38f` is live at <https://timetable.alexbalsillie.com/beta/>. Cloudflare beta deployment `71349c5b-f71c-41f3-bf81-e4c142e5cd76` serves Worker version `20b57900-aeb2-43b6-9219-89cec84baf1e`.
+- The full beta suite passed. Chromium verified both formats in staff previews and public embeds, lane positions, mobile scrolling and update behaviour. The existing live demo publication worked in both formats on mobile and inside the original cross-origin embed. The production homepage checksum and Worker version matched the previous values.
 
 ## Direct staff sign-in links
 
