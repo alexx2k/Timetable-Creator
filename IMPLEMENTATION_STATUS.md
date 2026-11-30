@@ -2,12 +2,22 @@
 
 ## Draft publishing and public embeds
 
-- Build **3.0 beta 4** (`3.0.0-beta.4`) is on `feature/published-timetable-embeds`, based on `0b67c768fc2f8bf26b2ebcf28c9a63e6f9a12ada` from the collaborative branch. Cloudflare deployment verification is pending.
+- Build **3.0 beta 4** (`3.0.0-beta.4`) is on `feature/published-timetable-embeds`, based on `0b67c768fc2f8bf26b2ebcf28c9a63e6f9a12ada` from the collaborative branch.
+- Build commit `2dafa65af015922ea9255060ec5710763b28472a` is live at <https://timetable.alexbalsillie.com/beta> on `timetable-collaborative-beta`. The active Cloudflare deployment is `37dac994-de7e-4cbb-bc46-fd455134e3a6`, version `bfbcfa10-ef7b-4cbf-9880-8315c9d15cdf`. It uses the original beta SQLite namespace and staff credential binding.
 - Open **Preview & publish** from the selected pool. The preview uses the customer renderer, compares the saved draft to the current publication, and expires after 15 minutes. Confirmation checks the preview against both the pool's draft revision and the current publication. Other pools' draft changes can continue while the preview is open.
 - Each centre's existing SQLite Durable Object stores up to six publications per pool. Restoring the previous publication appends a history entry and leaves the draft intact. Pool renames and archives in the editor leave the current publication live. A new publication can change the public title at the original URL.
 - Staff can copy the pool or centre link and iframe code. A pool URL uses its stable pool ID. The centre page shows published pools in alphabetical order. The standalone and framed customer views use the same data and refresh every 20 seconds while open. The Today view uses Europe/London. Public embeds accept HTTPS parent pages, with HTTP enabled for local testing.
 - Public responses expose the pool ID and published name, title, subtitle, address, admissions text, hours, and customer session information. Booking IDs, editor settings, authentication and both histories stay private. Existing centre timetables start unpublished.
 - Local checks passed for the Worker suite, beta browser and PDF regression, publication browser suite, and all four original browser regressions. Chromium needed a local fontconfig fixture for usable text and PDFs.
+- The browser suite used two independent staff sessions and a separate unauthenticated page and iframe. It verified draft privacy, stale-preview rejection in the UI and API, London-local mobile defaults, copy actions, stable pool URLs after rename, auto-updates on publication and restore, published-only centre tabs, and draft equality before and after restoration.
+- The live synthetic test used two independent staff sessions and a Chromium iframe hosted on a separate HTTPS test origin. The open embed picked up the first publication in **6 seconds**. Live checks also passed for stale-preview rejection, stable links through renaming, restore, and staff API access control. The temporary demo credential was removed and returned HTTP 401 in a follow-up test.
+- [Synthetic public pool](https://timetable.alexbalsillie.com/beta/public/demo/2b751775-647a-477d-9a4c-cb7de92b1623) and [synthetic centre view](https://timetable.alexbalsillie.com/beta/public/demo) are live. All nine real centre publication endpoints returned HTTP 404. The production homepage SHA-256 matched the pre-deployment body and its Worker version stayed at `f26725d1-158f-43db-b6e2-28052b9e021e`. GitHub `main` stayed at `04cb3d23527ac2f9997186343afc74b0e32d0ed8`.
+
+The demonstration uses this iframe.
+
+```html
+<iframe src="https://timetable.alexbalsillie.com/beta/embed/demo/2b751775-647a-477d-9a4c-cb7de92b1623" title="Pool timetable" width="100%" height="720" loading="lazy" sandbox="allow-scripts allow-same-origin" style="border:0"></iframe>
+```
 
 ## Earlier collaborative beta milestone and deployment
 
