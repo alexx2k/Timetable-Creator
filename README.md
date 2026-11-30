@@ -4,6 +4,8 @@ A browser-based editor for creating and printing pool timetables.
 
 Live site: timetable.alexbalsillie.com
 
+The centre-based [staff beta](https://timetable.alexbalsillie.com/beta) runs on a separate Cloudflare Worker. See [implementation status and local setup](IMPLEMENTATION_STATUS.md).
+
 ## Project structure
 
 ```text
