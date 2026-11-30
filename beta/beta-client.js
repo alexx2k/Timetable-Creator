@@ -588,13 +588,18 @@ function syncGapFields() {
 const betaRenderSheet = renderSheet;
 renderSheet = function () {
   betaRenderSheet();
+  const policy = footerPolicyWithRatioBreak(state.footerPolicyMarkdown);
+  if (policy !== state.footerPolicyMarkdown) $('sheet').querySelector('.policy-block').innerHTML = uiRenderMarkdown(policy);
   const start = mins(state.viewStart);
   const range = mins(state.viewEnd) - start;
   state.days.forEach((day, dayIndex) => {
     if (!day.gapStart) return;
     const track = $('sheet').querySelector(`.day-track[data-day="${dayIndex}"]`);
     const hours = track.previousElementSibling.querySelector('small');
-    hours.textContent = `${day.open}–${day.gapStart} / ${day.gapEnd}–${day.close}`;
+    hours.replaceChildren(
+      document.createTextNode(`${day.open}–${day.gapStart}`), document.createElement('br'),
+      document.createTextNode(`${day.gapEnd}–${day.close}`),
+    );
     const block = document.createElement('div');
     block.className = 'booking-block beta-closure';
     block.style.left = (mins(day.gapStart) - start) / range * 100 + '%';
@@ -604,7 +609,7 @@ renderSheet = function () {
   });
 };
 
-function printPools(ids) {
+async function printPools(ids) {
   if (beta.queue.length || beta.rejected.length) {
     if (!confirm('Some changes are unsaved. Print the last saved version?')) return;
   }
@@ -628,6 +633,14 @@ function printPools(ids) {
     renderSheet();
   }
   betaPrint.replaceChildren(...copies);
+  try {
+    await Promise.all([...betaPrint.querySelectorAll('img')].map(image => image.decode()));
+    await document.fonts.ready;
+  } catch {
+    betaPrint.replaceChildren();
+    betaNotice('The print logo could not load. Try printing again.');
+    return;
+  }
   document.body.classList.add('beta-printing');
   requestAnimationFrame(() => requestAnimationFrame(() => window.print()));
 }

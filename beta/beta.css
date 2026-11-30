@@ -31,6 +31,7 @@
   body.beta-printing > :not(.beta-print) { display: none !important; }
   body.beta-printing .beta-print { display: block !important; }
   .beta-print .sheet:not(:last-child) { break-after: page; }
+  .beta-workspace .time-label:not(.start):not(.end) { transform: translateX(-50%); }
 }
 .beta-workspace #newBtn[hidden], .beta-workspace #fileState[hidden] { display: none; }
 .beta-print-choice { display: flex; align-items: center; gap: 8px; }

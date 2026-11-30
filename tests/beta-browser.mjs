@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { copyFile, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright'
@@ -94,18 +94,41 @@ try {
   await a.getByRole('dialog').getByText('Created timetable', { exact: false }).waitFor()
   await btn(a, 'Close').click()
 
-  await a.evaluate(() => { window.print = () => {} })
+  await a.evaluate(() => {
+    window.pdfReady = 0
+    window.print = () => { window.pdfReady++ }
+  })
+  const printReady = count => a.waitForFunction(expected => window.pdfReady === expected, count)
   await btn(a, 'Print / PDF').click()
   await btn(a, 'Print all').click()
+  await printReady(1)
   const pdf = join(dir, 'staff-demo.pdf')
   await a.pdf({ path: pdf, preferCSSPageSize: true, printBackground: true })
+  if (process.env.TIMETABLE_PDF_OUTPUT) await copyFile(pdf, process.env.TIMETABLE_PDF_OUTPUT)
   if (process.env.TIMETABLE_SKIP_PDF_TOOLS !== '1') {
     const details = execFileSync('pdfinfo', [pdf], { encoding: 'utf8' })
     assert.match(details, /^Pages:\s+3$/m)
     assert.match(details, /Page size:.*\(A4\)/)
     const printable = execFileSync('pdftotext', ['-layout', pdf, '-'], { encoding: 'utf8' })
     for (const title of ['Main Pool Timetable', 'Toddler Pool', 'Imported demo']) assert.ok(printable.toLowerCase().includes(title.toLowerCase()), title)
+    assert.match(printable, /Admission policy/i)
+    const images = execFileSync('pdfimages', ['-list', pdf], { encoding: 'utf8' })
+    for (const page of [1, 2, 3]) assert.match(images, new RegExp('^\\s*' + page + '\\s+\\d+ image', 'm'))
     assert.doesNotMatch(printable, /All changes saved|Version history|Sign out|Timetable actions/)
+
+    await btn(a, 'Print / PDF').click()
+    await a.getByLabel('Toddler Pool', { exact: true }).check()
+    await btn(a, 'Print selected').click()
+    await printReady(2)
+    const selected = join(dir, 'selected.pdf')
+    await a.pdf({ path: selected, preferCSSPageSize: true, printBackground: true })
+    assert.match(execFileSync('pdfinfo', [selected], { encoding: 'utf8' }), /^Pages:\s+2$/m)
+    await btn(a, 'Print / PDF').click()
+    await btn(a, 'Print current').click()
+    await printReady(3)
+    const current = join(dir, 'current.pdf')
+    await a.pdf({ path: current, preferCSSPageSize: true, printBackground: true })
+    assert.match(execFileSync('pdfinfo', [current], { encoding: 'utf8' }), /^Pages:\s+1$/m)
   }
 
   await ctxA.setOffline(true)
@@ -120,7 +143,7 @@ try {
   assert.equal(await b.locator('#sheet [data-booking-id]').count(), 0)
   assert.equal(await b.locator('#sheet .beta-closure').count(), 2)
   assert.deepEqual(errors, [])
-  console.log('Chromium passed: sign-in, two independent sessions, live drag edit, separate peer change preserved through undo/redo, pool creation, V2 replacement, history, 3-page A4 PDF, offline controls, reconnect, logout and Cupar split hours.')
+  console.log('Chromium passed: sign-in, two independent sessions, live drag edit, separate peer change preserved through undo/redo, pool creation, V2 replacement, history, 1-, 2- and 3-page A4 PDFs, offline controls, reconnect, logout and Cupar split hours.')
 } finally {
   await browser.close()
   await local.dispose()

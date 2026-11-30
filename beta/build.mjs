@@ -15,7 +15,7 @@ const index = rawHtml
   .replace('data-app-version="2.2"', `data-app-version="${version}"`)
   .replace('</head>', '<link rel="stylesheet" href="css/beta.css">\n</head>')
   .replace('<script src="js/boot.js"></script>', '<script src="js/beta-client.js"></script>')
-  .replace('<body>', `<body class="beta-workspace">\n<header class="beta-bar"><strong id="beta-centre">Timetable Creator</strong><output id="beta-saving" aria-live="polite">Connecting…</output><span id="beta-presence"></span><small>${label}</small><button type="button" class="secondary" id="beta-logout">Sign out</button></header><nav id="beta-tabs" class="beta-tabs" aria-label="Pool timetables"></nav><div class="beta-alert" id="beta-alert" role="status"></div><dialog class="beta-dialog" id="beta-dialog"></dialog><div class="beta-print" aria-hidden="true"></div>`)
+  .replace('<body>', `<body class="beta-workspace">\n<header class="beta-bar"><strong id="beta-centre">Timetable Creator</strong><output id="beta-saving" aria-live="polite">Connecting…</output><span id="beta-presence"></span><small>${label}</small><button type="button" class="secondary" id="beta-logout">Sign out</button></header><nav id="beta-tabs" class="beta-tabs" aria-label="Pool timetables"></nav><div class="beta-alert" id="beta-alert" role="status"></div><dialog class="beta-dialog" id="beta-dialog"></dialog><div class="beta-print"></div>`)
 const htmlType = 'text/html; charset=utf-8'
 const jsType = 'application/javascript; charset=utf-8'
 const cssType = 'text/css; charset=utf-8'
