@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en" data-app-version="{{version}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Staff sign-in · Timetable Creator</title>
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/beta.css">
+  <script src="js/login.js" defer></script>
+</head>
+<body class="beta-login">
+  <main class="beta-login-panel">
+    <img class="beta-brand" src="fslt-logo.png" alt="Fife Sports &amp; Leisure Trust" width="210">
+    <h1>Timetable Creator</h1>
+    <p>For authorised Fife Sports &amp; Leisure Trust staff only.</p>
+    <form id="staff-login">
+      <label for="passphrase">Centre passphrase</label>
+      <div class="beta-passphrase">
+        <input id="passphrase" name="passphrase" type="password" autocomplete="current-password" maxlength="256" required>
+        <button id="toggle-passphrase" class="secondary" type="button" aria-controls="passphrase" aria-pressed="false">Show</button>
+      </div>
+      <p id="login-message" role="status" aria-live="polite"></p>
+      <button id="sign-in" type="submit">Sign in</button>
+    </form>
+    <small>{{label}}</small>
+  </main>
+</body>
+</html>

@@ -1,0 +1,43 @@
+.beta-login { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+.beta-login-panel { width: min(100%, 430px); background: var(--surface, #fff); border: 1px solid #ccd5dc; padding: clamp(24px, 6vw, 42px); border-radius: 8px; }
+.beta-brand { max-width: 100%; height: auto; margin-bottom: 18px; }
+.beta-login-panel h1 { margin: 0 0 8px; font-size: 1.65rem; }
+.beta-login-panel p { margin: 0 0 24px; }
+.beta-login-panel label { display: block; margin-bottom: 7px; }
+.beta-passphrase { display: flex; gap: 8px; }
+.beta-passphrase input { min-width: 0; flex: 1; }
+.beta-login-panel #login-message { margin: 8px 0; min-height: 2.5em; }
+.beta-login-panel small { display: block; margin-top: 20px; }
+.beta-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 12px max(16px, 2vw); border-bottom: 1px solid var(--border, #ccd5dc); }
+.beta-bar strong { margin-right: auto; }
+.beta-bar output, .beta-bar small { font-size: .82rem; }
+.beta-tabs { display: flex; align-items: center; gap: 6px; padding: 9px max(16px, 2vw); overflow: auto; }
+.beta-tabs button { white-space: nowrap; }
+.beta-tabs [aria-current="true"] { border-bottom: 3px solid #328abe; }
+.beta-alert { padding: 8px max(16px, 2vw); font-weight: 600; }
+.beta-alert:empty { display: none; }
+.beta-dialog { width: min(560px, calc(100% - 24px)); max-height: 85vh; overflow: auto; background: var(--panel, #fff); color: inherit; border: 1px solid #aab8c3; border-radius: 8px; padding: 24px; }
+.beta-dialog::backdrop { background: #15243480; }
+.beta-dialog h2 { margin: 0 0 14px; }
+.beta-dialog ul { padding-left: 20px; }
+.beta-dialog li { margin: 10px 0; }
+.beta-dialog label { padding: 6px 0; }
+.beta-dialog-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.beta-gap-inputs { display: flex; flex-wrap: wrap; gap: 6px; grid-column: 1 / -1; font-size: .8rem; }
+.beta-gap-inputs label { display: flex; align-items: center; gap: 4px; }
+.beta-print { display: none; }
+@media print {
+  .beta-bar, .beta-tabs, .beta-alert, .beta-dialog { display: none !important; }
+  body.beta-printing > :not(.beta-print) { display: none !important; }
+  body.beta-printing .beta-print { display: block !important; }
+  .beta-print .sheet:not(:last-child) { break-after: page; }
+}
+.beta-workspace #newBtn[hidden], .beta-workspace #fileState[hidden] { display: none; }
+.beta-print-choice { display: flex; align-items: center; gap: 8px; }
+.beta-closure { top: 0; height: 100%; background: #d7dcdf; color: #55636e; cursor: default; z-index: 1; }
+.beta-passphrase input, .beta-dialog input:not([type="checkbox"]) { padding: 8px; border: 1px solid #a5b5c1; border-radius: 4px; }
+.beta-dialog form { display: grid; gap: 12px; }
+.beta-dialog form input { display: block; width: 100%; margin-top: 5px; }
+.beta-dialog form button { justify-self: start; }
+.beta-workspace .beta-bar { padding-right: max(88px, 6vw); }
+.beta-workspace .beta-closure { font-size: 9px; }

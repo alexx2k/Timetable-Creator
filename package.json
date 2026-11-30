@@ -1,0 +1,14 @@
+{
+  "name": "fslt-timetable-creator",
+  "version": "3.0.0-beta.2",
+  "private": true,
+  "scripts": {
+    "build:beta": "node beta/build.mjs",
+    "test:beta": "node tests/beta-workspace.mjs && node tests/beta-browser.mjs",
+    "dev:beta": "node beta/dev.mjs"
+  },
+  "devDependencies": {
+    "miniflare": "4.20260730.0",
+    "playwright": "1.55.0"
+  }
+}
