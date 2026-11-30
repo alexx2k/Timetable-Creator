@@ -1,6 +1,6 @@
 import { DurableObject } from 'cloudflare:workers'
 import { bookingDuringClosure, centreDetails, defaultPool, entityId, validChange, validOp, validRoster } from './model.mjs'
-import { customerSnapshot, customerView, publicationChanges, publicationLimit } from './publication.mjs'
+import { customerSnapshot, customerView, publicationChanges, publicationFormat, publicationLimit } from './publication.mjs'
 import { credentials, verifier } from './auth.mjs'
 
 const HISTORY_LIMIT = 120
@@ -230,7 +230,7 @@ export class Workspace extends DurableObject {
   }
 
   previewProof(token, claims) {
-    return verifier(credentials(this.env).pepper, JSON.stringify([token, ...claims]))
+    return verifier(credentials(this.env).pepper, JSON.stringify([token, publicationFormat, ...claims]))
   }
 
   async preview(pool, token) {

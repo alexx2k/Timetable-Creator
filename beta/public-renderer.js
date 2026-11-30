@@ -42,16 +42,113 @@ const TimetablePublic = (() => {
     return section;
   }
 
+  function minutes(time) {
+    const [hour, minute] = time.split(':').map(Number);
+    return hour * 60 + minute;
+  }
+
+  function clockTime(value) {
+    return [Math.floor(value / 60), value % 60].map(part => String(part).padStart(2, '0')).join(':');
+  }
+
+  function setPosition(node, properties) {
+    for (const [key, value] of Object.entries(properties)) node.style[key] = value + '%';
+    return node;
+  }
+
+  function gridView(pool, indices, today, sessionsByDay) {
+    const hours = indices.map(index => pool.hours[index]);
+    const step = pool.interval;
+    const start = Math.floor(Math.min(...hours.map(hour => minutes(hour.open))) / step) * step;
+    const end = Math.ceil(Math.max(...hours.map(hour => minutes(hour.close))) / step) * step;
+    const x = time => (time - start) / (end - start) * 100;
+    const scroll = element('div', null, 'customer-grid-scroll');
+    scroll.tabIndex = 0;
+    scroll.setAttribute('role', 'region');
+    scroll.setAttribute('aria-label', 'Timetable grid, scroll horizontally to see all times');
+    const grid = element('div', null, 'customer-grid');
+    grid.style.minWidth = Math.max(440, 110 + (end - start) / 60 * 67) + 'px';
+
+    function axis(label) {
+      const row = element('div', null, 'customer-grid-row customer-grid-axis');
+      const track = element('div', null, 'customer-grid-track');
+      track.append(element('span', clockTime(start), 'customer-grid-tick start'));
+      for (let time = Math.ceil((start + 30) / 60) * 60; time <= end - 30; time += 60) {
+        track.append(setPosition(element('span', clockTime(time), 'customer-grid-tick'), { left: x(time) }));
+      }
+      track.append(element('span', clockTime(end), 'customer-grid-tick end'));
+      row.append(element('span', label, 'customer-grid-corner'), track);
+      return row;
+    }
+
+    grid.append(axis('Day'));
+    for (const index of indices) {
+      const { open, close, gapStart, gapEnd } = pool.hours[index];
+      const row = element('section', null, 'customer-grid-row');
+      const label = element('div', null, 'customer-grid-day');
+      const name = element('h3', weekdays[index]);
+      if (index === today) name.append(element('span', 'Today', 'customer-today'));
+      label.append(name, element('small', gapStart ? `${open}–${gapStart} / ${gapEnd}–${close}` : `${open}–${close}`));
+      const track = element('div', null, 'customer-grid-track');
+      for (let time = start + step; time < end; time += step) {
+        const line = element('span', null, 'customer-grid-line');
+        if (time % 60 === 0) line.classList.add('hour');
+        line.setAttribute('aria-hidden', 'true');
+        track.append(setPosition(line, { left: x(time) }));
+      }
+
+      const openTime = minutes(open);
+      const closeTime = minutes(close);
+      for (let lane = 1; lane < pool.laneCount; lane++) {
+        const line = element('span', null, 'customer-grid-lane');
+        line.setAttribute('aria-hidden', 'true');
+        track.append(setPosition(line, { top: lane / pool.laneCount * 100, left: x(openTime), width: x(closeTime) - x(openTime) }));
+      }
+      const closures = [[start, openTime], [closeTime, end]];
+      if (gapStart) closures.push([minutes(gapStart), minutes(gapEnd)]);
+      for (const [from, to] of closures) {
+        if (to <= from) continue;
+        const block = element('span', 'Closed', 'customer-grid-block customer-grid-closed');
+        block.title = `Closed, ${clockTime(from)}–${clockTime(to)}`;
+        track.append(setPosition(block, { left: x(from), width: x(to) - x(from), top: 0, height: 100 }));
+      }
+      for (const session of sessionsByDay[index]) {
+        const from = Math.max(start, minutes(session.start));
+        const to = Math.min(end, minutes(session.end));
+        if (to <= from) continue;
+        const [top, bottom] = session.bounds;
+        const block = element('div', null, 'customer-grid-block customer-grid-session');
+        const description = [session.activity, `${session.start}–${session.end}`, session.area].filter(Boolean).join(' · ');
+        block.title = description;
+        block.setAttribute('role', 'img');
+        block.setAttribute('aria-label', description);
+        block.append(element('span', session.activity, 'customer-grid-activity'));
+        if (/^#[a-f0-9]{6}$/i.test(session.colour)) block.style.backgroundColor = session.colour;
+        track.append(setPosition(block, { left: x(from), width: x(to) - x(from), top, height: bottom - top }));
+      }
+      if (!sessionsByDay[index].length) track.append(element('p', 'No sessions listed.', 'customer-grid-empty'));
+      row.append(label, track);
+      grid.append(row);
+    }
+    if (indices.length > 1) grid.append(axis('Time'));
+    scroll.append(grid);
+    return scroll;
+  }
+
   function mount(root, initial, centreView = false) {
     root.classList.add('customer-timetable');
     let data = initial;
     let selected = null;
     let mode = null;
+    let format = 'grid';
     let compact = root.getBoundingClientRect().width < 650;
     let lastDay;
     const render = () => {
+      const previousGrid = root.querySelector('.customer-grid-scroll');
+      const previousScroll = previousGrid?.scrollLeft || 0;
       const focusActions = [...root.querySelectorAll('button')];
-      const active = focusActions.indexOf(document.activeElement);
+      const focusedElement = document.activeElement;
+      const active = focusActions.indexOf(focusedElement);
       const activeText = focusActions[active]?.textContent;
       const today = weekdays.indexOf(londonDay.format(new Date()));
       lastDay = today;
@@ -95,13 +192,30 @@ const TimetablePublic = (() => {
           render();
         }));
       }
-      const schedule = element('div', null, 'customer-days');
-      schedule.classList.toggle('customer-week', showWeek);
+      const formats = element('div', null, 'customer-options');
+      formats.setAttribute('role', 'group');
+      formats.setAttribute('aria-label', 'Timetable format');
+      for (const [key, label] of [['grid', 'Grid view'], ['list', 'List view']]) {
+        formats.append(toggle(label, format === key, () => {
+          format = key;
+          render();
+        }));
+      }
+      const controls = element('div', null, 'customer-view-controls');
+      controls.append(formats, views);
       const sessionsByDay = weekdays.map(() => []);
       for (const session of pool.sessions) sessionsByDay[session.day].push(session);
       const visibleDays = showWeek ? weekdays.map((_, index) => index) : [today];
-      for (const day of visibleDays) schedule.append(dayCard(pool, day, today, sessionsByDay[day]));
-      content.append(title, views, schedule);
+      content.append(title, controls);
+      if (format === 'grid') {
+        content.append(element('p', 'Scroll across to see all times.', 'customer-grid-hint'),
+          gridView(pool, visibleDays, today, sessionsByDay));
+      } else {
+        const schedule = element('div', null, 'customer-days');
+        schedule.classList.toggle('customer-week', showWeek);
+        for (const day of visibleDays) schedule.append(dayCard(pool, day, today, sessionsByDay[day]));
+        content.append(schedule);
+      }
       if (pool.admissionsPolicy || pool.venueAddress) {
         const footer = element('footer', null, 'customer-footer');
         if (pool.admissionsPolicy) footer.append(element('h3', 'Admission policy'), element('p', pool.admissionsPolicy));
@@ -109,6 +223,11 @@ const TimetablePublic = (() => {
         content.append(footer);
       }
       root.replaceChildren(header, content);
+      const nextGrid = root.querySelector('.customer-grid-scroll');
+      if (nextGrid) {
+        nextGrid.scrollLeft = previousScroll;
+        if (previousGrid === focusedElement) nextGrid.focus();
+      }
       if (active >= 0) {
         const buttons = [...root.querySelectorAll('button')];
         (buttons[active]?.textContent === activeText ? buttons[active] : buttons.find(button => button.textContent === activeText))?.focus();

@@ -1,11 +1,18 @@
 # Timetable Creator 3.0 beta
 
+## Published timetable formats
+
+- Build **3.0 beta 6** (`3.0.0-beta.6`) defaults to an editor-style grid on public links, embeds and staff previews. **List view** switches to the original published layout. Both views use the same publication and retain Today and Full week controls. The selected format persists while an open page receives updates.
+- The grid shows published session times, colours, pool coverage and closed periods. Small screens start on Today and the grid scrolls horizontally.
+- New publications store the grid interval, lane count and session positions alongside the existing customer fields. Older publications use a 15-minute grid and infer lane count from published sessions, with a minimum of four. A fresh publication uses the draft’s exact settings. No draft reads are needed for either customer view.
+- Deployment verification is pending.
+
 ## Direct staff sign-in links
 
 - Build **3.0 beta 5** (`3.0.0-beta.5`) accepts links in the form `/beta/#PASS_PHRASE`, with the passphrase URL-encoded. It opens the corresponding centre using the existing sign-in endpoint. When the browser already has a staff session, a valid link switches it to the requested centre.
 - The page removes the fragment before sending the sign-in request. Invalid links show an error and manual sign-in is available as before. Each link grants the same access as its passphrase and inherits passphrase rotation.
 - Local Chromium verified signed-out and signed-in links, the redirect for a link without a trailing slash, URL cleanup before the POST, and malformed and incorrect passphrases. The complete beta test suite passed, including the publishing and embed checks.
-- Build commit `11e5aa7247406ba48f2cb916953ddefd144231c7` is live at <https://timetable.alexbalsillie.com/beta/>. Cloudflare beta deployment `88d73887-f16e-4aea-9eed-e20e6d0a4394` serves Worker version `af2d9059-269f-4e2d-8e1b-c94c007fb4f0` using the existing beta settings and staff credentials.
+- Build commit `11e5aa7247406ba48f2cb916953ddefd144231c7` went live at <https://timetable.alexbalsillie.com/beta/>. Cloudflare beta deployment `88d73887-f16e-4aea-9eed-e20e6d0a4394` serves Worker version `af2d9059-269f-4e2d-8e1b-c94c007fb4f0` using the existing beta settings and staff credentials.
 - Live Chromium opened Cupar directly from its link, confirmed the fragment was removed before the POST, then signed out. The synthetic publication stayed available. The production homepage checksum, production Worker version and GitHub `main` matched the pre-deployment values.
 
 ## Draft publishing and public embeds

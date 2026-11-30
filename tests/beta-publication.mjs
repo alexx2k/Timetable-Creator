@@ -2,8 +2,17 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
 import { chromium } from 'playwright'
+import { customerView } from '../beta/publication.mjs'
 import { localWorker } from '../beta/dev.mjs'
 
+const legacy = customerView('legacy', { sessions: {
+  lane: { day: 0, start: '10:00', end: '11:00', activity: 'Lane swim', area: 'Lanes 5, 6' },
+  half: { day: 0, start: '11:00', end: '12:00', activity: 'Half pool', area: 'Second half of pool' },
+} })
+assert.equal(legacy.interval, 15)
+assert.equal(legacy.laneCount, 6)
+assert.deepEqual(legacy.sessions[0].bounds, [4 / 6 * 100, 100])
+assert.deepEqual(legacy.sessions[1].bounds, [50, 100])
 const local = await localWorker()
 const browser = await chromium.launch({
   ...(process.env.TIMETABLE_CHROMIUM ? { executablePath: process.env.TIMETABLE_CHROMIUM } : {}),
@@ -57,8 +66,8 @@ try {
   const bookingId = 'staff-booking-id'
   const key = pool + '/booking/' + bookingId
   const draft = (activity, start = '10:00') => ({
-    id: bookingId, day: 0, start, end: '11:00', activity, coverageMode: 'all',
-    lanes: [1, 2, 3, 4], sessionTypeId: '', sessionTypeName: 'INTERNAL TYPE LABEL', colourHex: '#b6defb',
+    id: bookingId, day: 0, start, end: '11:00', activity, coverageMode: 'lanes',
+    lanes: [2, 3], sessionTypeId: '', sessionTypeName: 'INTERNAL TYPE LABEL', colourHex: '#b6defb',
   })
   const guest = await browser.newContext({ viewport: { width: 430, height: 850 }, timezoneId: 'America/Los_Angeles' })
   const publicPage = await guest.newPage()
@@ -82,7 +91,12 @@ try {
   }
   const first = await openPreview()
   assert.equal(first.changes.added, 1)
-  await a.locator('.beta-customer-preview').getByText('Synthetic first session').waitFor({ state: 'attached' })
+  const staffPreview = a.locator('.beta-customer-preview')
+  await staffPreview.locator('.customer-grid-session').getByText('Synthetic first session').waitFor()
+  assert.equal(await button(staffPreview, 'Grid view').getAttribute('aria-pressed'), 'true')
+  await button(staffPreview, 'List view').click()
+  await staffPreview.locator('.customer-sessions').getByText('Synthetic first session').waitFor()
+  await button(staffPreview, 'Grid view').click()
   assert.equal((await guest.request.get(publicData)).status(), 404)
 
   const moved = await operation(b, 'edit', pool, { changes: [[key, draft('Synthetic second session', '10:15'), revision]] })
@@ -96,7 +110,15 @@ try {
   await a.locator('.beta-customer-preview').getByText('Synthetic second session').waitFor()
   await button(a, 'Confirm publication').click()
   await a.getByText('Timetable published.').waitFor()
-  await publicPage.getByText('Synthetic second session').waitFor({ timeout: 60_000 })
+  const block = publicPage.locator('.customer-grid-session').filter({ hasText: 'Synthetic second session' })
+  await block.waitFor({ timeout: 60_000 })
+  assert.equal(await block.evaluate(node => node.style.top), '25%')
+  assert.equal(await block.evaluate(node => node.style.height), '50%')
+  assert.equal(await button(publicPage, 'Grid view').getAttribute('aria-pressed'), 'true')
+  assert.equal(await publicPage.locator('.customer-grid-scroll').evaluate(node => node.scrollWidth > node.clientWidth), true)
+  await button(publicPage, 'List view').click()
+  await publicPage.locator('.customer-sessions').getByText('Synthetic second session').waitFor()
+  await button(publicPage, 'Grid view').click()
   assert.equal(await button(publicPage, 'Today').getAttribute('aria-pressed'), 'true')
   assert.equal(await publicPage.getByRole('heading', { name: 'Monday Today' }).count(), 1)
   assert.equal(await publicPage.getByRole('heading', { name: 'Tuesday' }).count(), 0)
@@ -114,13 +136,16 @@ try {
   const separate = await guest.newPage()
   await separate.goto('http://127.0.0.1:' + testHost.address().port)
   const frame = separate.frameLocator('iframe[title="Pool timetable"]')
+  await button(frame, 'Grid view').waitFor()
+  assert.equal(await button(frame, 'Grid view').getAttribute('aria-pressed'), 'true')
+  await button(frame, 'List view').click()
   await button(frame, 'Full week').click()
   await frame.getByText('Synthetic second session').waitFor()
 
   const publicBody = await (await guest.request.get(publicData)).json()
   assert.deepEqual(Object.keys(publicBody.pools[0]).sort(),
-    ['admissionsPolicy', 'hours', 'id', 'name', 'sessions', 'subtitle', 'title', 'venueAddress'])
-  assert.deepEqual(Object.keys(publicBody.pools[0].sessions[0]).sort(), ['activity', 'area', 'colour', 'day', 'end', 'start'])
+    ['admissionsPolicy', 'hours', 'id', 'interval', 'laneCount', 'name', 'sessions', 'subtitle', 'title', 'venueAddress'])
+  assert.deepEqual(Object.keys(publicBody.pools[0].sessions[0]).sort(), ['activity', 'area', 'bounds', 'colour', 'day', 'end', 'start'])
   assert.doesNotMatch(JSON.stringify(publicBody), /INTERNAL TYPE LABEL|staff-booking-id/)
   await button(a, 'Close').click()
 
@@ -139,6 +164,7 @@ try {
   const start = Date.now()
   await button(a, 'Confirm publication').click()
   await frame.getByText('Synthetic live update').waitFor({ timeout: 60_000 })
+  assert.equal(await button(frame, 'List view').getAttribute('aria-pressed'), 'true')
   assert.ok(Date.now() - start < 60_000)
   await frame.getByRole('heading', { name: 'Synthetic renamed pool' }).waitFor()
   assert.equal(((await (await guest.request.get(publicData)).json()).pools[0]).id, pool)
