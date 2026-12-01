@@ -193,7 +193,7 @@ try {
   const latestRoster = beforeRestore.find(([entry]) => entry === 'roster')
   await operation(b, 'create', other, { name: 'Unpublished training pool', expected: latestRoster[2] })
   await publicPage.goto(base)
-  await button(publicPage, 'Main Pool').waitFor()
+  await button(publicPage, 'Synthetic renamed pool').waitFor()
   assert.equal(await publicPage.getByText('Unpublished training pool').count(), 0)
   const otherPreview = await api(b, 'publication-preview?pool=' + other)
   assert.equal((await api(b, 'publication', { ...otherPreview.data.preview, pool: other, command: 'publish' })).status, 200)
