@@ -15,7 +15,7 @@ Dates use UK local time. A programme starts at midnight on its first day and run
 
 A separate temporary change overrides the applicable published programme on each day in its range. Each pool can have one published temporary change per date. Closures, alternative hours and whole-pool events suppress sessions that would overlap them. Session cancellations and replacements apply to a session with the same public time, name and pool area on each selected date. A later programme change that would invalidate such an exception is blocked until staff review the exception.
 
-Public pages show the current London week, including changes for specific days. Open public pages and embeds check for updates on the existing 20-second refresh and on return to the tab. Fresh data responses are uncached and the Worker evaluates the date for each request. There is no scheduled job to configure.
+Public pages show the current London week, including changes for specific days. Approved programmes stay private until their start date. Open public pages and embeds check for updates on the existing 20-second refresh and on return to the tab. Fresh data responses are uncached and the Worker evaluates the date for each request. There is no scheduled job to configure.
 
 ## Storage and beta rollout
 

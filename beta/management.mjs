@@ -101,13 +101,20 @@ export class Management {
     return { baseline, approved, exceptions }
   }
 
+  currentWeek(calendar, today) {
+    const approved = calendar.approved.filter(item => item.start <= today)
+    const exceptions = calendar.exceptions.filter(item => item.to >= today)
+    if (!calendar.baseline && !approved.some(item => activeOn(item, today))) return null
+    return datedWeek({ ...calendar, approved, exceptions }, londonWeek(today), today)
+  }
+
   publicViews(centre, requestedPool, today = londonDate()) {
     const ids = requestedPool ? [requestedPool] : this.all(`SELECT pool FROM publication
       UNION SELECT pool FROM timetable_approval WHERE start <= ? AND (end IS NULL OR end >= ?)`, today, today).map(row => row.pool)
     const pools = ids.map(pool => {
-      const cal = this.calendar(pool)
-      if (!cal.baseline && !cal.approved.some(item => activeOn(item, today))) return null
-      const { approvalId, start, end, ...view } = datedWeek(cal, londonWeek(today), today)
+      const current = this.currentWeek(this.calendar(pool), today)
+      if (!current) return null
+      const { approvalId, start, end, ...view } = current
       return view
     }).filter(Boolean)
     if (!pools.length) return Response.json({ error: 'No published timetable is available.' }, { status: 404 })
@@ -135,8 +142,7 @@ export class Management {
     const programmes = this.records().map(([, item]) => item).filter(item => item?.pool === pool)
     const today = londonDate()
     const calendar = this.calendar(pool)
-    const active = (calendar.baseline || calendar.approved.some(item => activeOn(item, today)))
-      ? datedWeek(calendar, londonWeek(today), today) : null
+    const active = this.currentWeek(calendar, today)
     const current = programmeOn(calendar.baseline, calendar.approved, today)
     const fallback = programmeOn(calendar.baseline, calendar.approved.filter(row => !row.end), today)
     const approved = this.approvals(pool).map(({ snapshot, ...row }) => ({ ...row,
@@ -163,8 +169,11 @@ export class Management {
     for (let date = start; date <= end; date = addDays(date, 1)) {
       const before = datedDay(calendar.baseline, calendar.approved, [], date)
       if (before.hours.closed) throw new Rejected('There is no published programme for ' + date + '.')
-      if (['cancel', 'replacement'].includes(rule.kind) && !before.sessions.some(session => sessionKey(session) === rule.target)) {
-        throw new Rejected('The selected session does not run on ' + date + '. Choose a shorter date range.')
+      if (['cancel', 'replacement'].includes(rule.kind)) {
+        const matches = before.sessions.filter(session => sessionKey(session) === rule.target)
+        if (matches.length !== 1) throw new Rejected(matches.length
+          ? 'More than one session matches on ' + date + '. Check the published bookings first.'
+          : 'The selected session does not run on ' + date + '. Choose a shorter date range.')
       }
       days.push(datedDay(calendar.baseline, calendar.approved, [], date, rule))
     }
