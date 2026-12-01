@@ -49,3 +49,30 @@
 .beta-publication-history { margin-top: 1rem; }
 .beta-publication-history summary { cursor: pointer; }
 .beta-publication-dialog textarea { width: 100%; min-height: 5em; }
+
+.beta-manage-nav [aria-current="page"] { box-shadow: inset 0 -3px #328abe; }
+.beta-manage-pane { margin-top: 1rem; }
+.beta-manage-pane > h3, .beta-dates > h3 { margin-bottom: .7rem; }
+.beta-manage-row { border-top: 1px solid var(--grid-border, #aab8c3); padding: 12px 0; }
+.beta-manage-row p { margin: 4px 0; }
+.beta-manage-status:empty, .beta-dialog [hidden] { display: none; }
+.beta-dates { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-top: 12px; }
+.beta-dialog form.beta-dates { display: flex; }
+.beta-dates > h3, .beta-dates > p { flex-basis: 100%; }
+.beta-dialog select { display: block; max-width: 100%; padding: 8px; background: var(--panel); color: inherit; }
+.beta-exception-preview { max-height: 36vh; overflow: auto; }
+.beta-qr { display: flex; align-items: center; flex-wrap: wrap; gap: .5em; margin: 8px 0; }
+.beta-qr img { width: 96px; height: 96px; }
+.beta-qr-url { overflow-wrap: anywhere; }
+@media print {
+  .beta-print .beta-qr { display: flex; justify-content: flex-end; margin: 0; font-size: 8pt; }
+  .beta-print .beta-qr img { display: block; width: 19mm; height: 19mm; }
+  .beta-print .beta-dated-sheet { break-inside: avoid; color: #17394d; --customer-paper: #fff; }
+  .beta-print .beta-dated-sheet:not(:last-child) { break-after: page; }
+  .beta-print .customer-grid-scroll { overflow: visible; }
+  .beta-print .customer-grid { min-width: 0 !important; }
+  .beta-print .customer-grid-track { min-height: 38px; }
+  .beta-print .customer-header { padding: 4px 10px; }
+  .beta-print .customer-content { padding: 4px 10px; }
+  .beta-print .customer-grid-hint { display: none; }
+}

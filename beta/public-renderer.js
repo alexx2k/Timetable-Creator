@@ -19,13 +19,21 @@ const TimetablePublic = (() => {
     return button;
   }
 
+  const formatDate = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'short' });
+  const dayLabel = (pool, index) => pool.dates ? formatDate.format(new Date(pool.dates[index] + 'T12:00:00Z')) : weekdays[index];
+
   function dayCard(pool, index, today, sessions) {
     const section = element('section', null, 'customer-day');
-    const heading = element('h3', weekdays[index]);
+    const heading = element('h3', dayLabel(pool, index));
     if (index === today) heading.append(element('span', 'Today', 'customer-today'));
     const { open, close, gapStart, gapEnd } = pool.hours[index];
     const hours = gapStart ? `${open}–${gapStart}, ${gapEnd}–${close}` : `${open}–${close}`;
-    section.append(heading, element('p', 'Pool hours ' + hours, 'customer-hours'));
+    section.append(heading, element('p', pool.hours[index].closed ? 'Pool closed' : 'Pool hours ' + hours, 'customer-hours'));
+    if (pool.hours[index].closures && !pool.hours[index].closed) {
+      section.append(element('p', 'Closed ' + pool.hours[index].closures.map(pair => pair.join('–')).join(', '), 'customer-hours'));
+    }
+    if (pool.notices?.[index]) section.append(element('p', pool.notices[index], 'customer-notice'));
+    if (!sessions.length && pool.hours[index].closed) return section;
     if (!sessions.length) {
       section.append(element('p', 'No sessions listed.', 'customer-empty'));
       return section;
@@ -83,12 +91,13 @@ const TimetablePublic = (() => {
 
     grid.append(axis('Day'));
     for (const index of indices) {
-      const { open, close, gapStart, gapEnd } = pool.hours[index];
+      const { open, close, gapStart, gapEnd, closed, closures: extraClosures = [] } = pool.hours[index];
       const row = element('section', null, 'customer-grid-row');
       const label = element('div', null, 'customer-grid-day');
-      const name = element('h3', weekdays[index]);
+      const name = element('h3', dayLabel(pool, index));
       if (index === today) name.append(element('span', 'Today', 'customer-today'));
-      label.append(name, element('small', gapStart ? `${open}–${gapStart} / ${gapEnd}–${close}` : `${open}–${close}`));
+      label.append(name, element('small', closed ? 'Closed' : gapStart ? `${open}–${gapStart} / ${gapEnd}–${close}` : `${open}–${close}`));
+      if (pool.notices?.[index]) label.append(element('small', pool.notices[index], 'customer-notice'));
       const track = element('div', null, 'customer-grid-track');
       for (let time = start + step; time < end; time += step) {
         const line = element('span', null, 'customer-grid-line');
@@ -104,9 +113,10 @@ const TimetablePublic = (() => {
         line.setAttribute('aria-hidden', 'true');
         track.append(setPosition(line, { top: lane / pool.laneCount * 100, left: x(openTime), width: x(closeTime) - x(openTime) }));
       }
-      const closures = [[start, openTime], [closeTime, end]];
-      if (gapStart) closures.push([minutes(gapStart), minutes(gapEnd)]);
-      for (const [from, to] of closures) {
+      const closures = closed ? [[start, end]] : [[start, openTime], [closeTime, end], ...extraClosures.map(pair => pair.map(minutes))];
+      if (!closed && gapStart) closures.push([minutes(gapStart), minutes(gapEnd)]);
+      for (const [left, right] of closures) {
+        const from = Math.max(start, left), to = Math.min(end, right);
         if (to <= from) continue;
         const block = element('span', 'Closed', 'customer-grid-block customer-grid-closed');
         block.title = `Closed, ${clockTime(from)}–${clockTime(to)}`;
@@ -126,7 +136,7 @@ const TimetablePublic = (() => {
         if (/^#[a-f0-9]{6}$/i.test(session.colour)) block.style.backgroundColor = session.colour;
         track.append(setPosition(block, { left: x(from), width: x(to) - x(from), top, height: bottom - top }));
       }
-      if (!sessionsByDay[index].length) track.append(element('p', 'No sessions listed.', 'customer-grid-empty'));
+      if (!closed && !sessionsByDay[index].length) track.append(element('p', 'No sessions listed.', 'customer-grid-empty'));
       row.append(label, track);
       grid.append(row);
     }
@@ -135,7 +145,7 @@ const TimetablePublic = (() => {
     return scroll;
   }
 
-  function mount(root, initial, centreView = false) {
+  function mount(root, initial, centreView = false, { print = false } = {}) {
     root.classList.add('customer-timetable');
     let data = initial;
     let selected = null;
@@ -150,10 +160,10 @@ const TimetablePublic = (() => {
       const focusedElement = document.activeElement;
       const active = focusActions.indexOf(focusedElement);
       const activeText = focusActions[active]?.textContent;
-      const today = weekdays.indexOf(londonDay.format(new Date()));
-      lastDay = today;
+      lastDay = weekdays.indexOf(londonDay.format(new Date()));
       const pool = data?.pools.find(item => item.id === selected) || data?.pools[0];
       selected = pool?.id;
+      const today = pool?.dates ? pool.dates.indexOf(pool.today) : lastDay;
       const header = element('header', null, 'customer-header');
       const logo = element('img');
       logo.src = '/beta/fslt-logo.png';
@@ -169,6 +179,7 @@ const TimetablePublic = (() => {
       const heading = element(root.tagName === 'MAIN' ? 'h1' : 'h3', pool.title);
       const title = element('div', null, 'customer-title');
       title.append(heading);
+      if (pool.programme) title.append(element('p', pool.programme));
       if (pool.subtitle && pool.subtitle !== data.centreName) title.append(element('p', pool.subtitle));
       const content = element('div', null, 'customer-content');
       if (centreView) {
@@ -182,7 +193,7 @@ const TimetablePublic = (() => {
         }
         content.append(pools);
       }
-      const showWeek = (mode || (compact ? 'today' : 'week')) === 'week';
+      const showWeek = print || (mode || (compact ? 'today' : 'week')) === 'week';
       const views = element('div', null, 'customer-options');
       views.setAttribute('role', 'group');
       views.setAttribute('aria-label', 'Timetable view');
@@ -205,15 +216,17 @@ const TimetablePublic = (() => {
       controls.append(formats, views);
       const sessionsByDay = weekdays.map(() => []);
       for (const session of pool.sessions) sessionsByDay[session.day].push(session);
-      const visibleDays = showWeek ? weekdays.map((_, index) => index) : [today];
-      content.append(title, controls);
+      const visibleDays = showWeek || today < 0 ? weekdays.map((_, index) => index)
+        .filter(index => !pool.rangeEnd || pool.dates[index] <= pool.rangeEnd) : [today];
+      content.append(title);
+      if (!print) content.append(controls);
       if (format === 'grid') {
         content.append(element('p', 'Scroll across to see all times.', 'customer-grid-hint'),
-          gridView(pool, visibleDays, today, sessionsByDay));
+          gridView(pool, visibleDays, print ? -1 : today, sessionsByDay));
       } else {
         const schedule = element('div', null, 'customer-days');
         schedule.classList.toggle('customer-week', showWeek);
-        for (const day of visibleDays) schedule.append(dayCard(pool, day, today, sessionsByDay[day]));
+        for (const day of visibleDays) schedule.append(dayCard(pool, day, print ? -1 : today, sessionsByDay[day]));
         content.append(schedule);
       }
       if (pool.admissionsPolicy || pool.venueAddress) {
@@ -234,6 +247,7 @@ const TimetablePublic = (() => {
       }
     };
     render();
+    if (print) return;
     const observer = new ResizeObserver(([entry]) => {
       const next = entry.contentRect.width < 650;
       if (next !== compact) {

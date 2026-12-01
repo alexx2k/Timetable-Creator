@@ -66,12 +66,14 @@ try {
   const bookingId = 'staff-booking-id'
   const key = pool + '/booking/' + bookingId
   const draft = (activity, start = '10:00') => ({
-    id: bookingId, day: 0, start, end: '11:00', activity, coverageMode: 'lanes',
+    id: bookingId, day: dayNames.indexOf(today), start, end: '11:00', activity, coverageMode: 'lanes',
     lanes: [2, 3], sessionTypeId: '', sessionTypeName: 'INTERNAL TYPE LABEL', colourHex: '#b6defb',
   })
   const guest = await browser.newContext({ viewport: { width: 430, height: 850 }, timezoneId: 'America/Los_Angeles' })
   const publicPage = await guest.newPage()
-  await publicPage.clock.setFixedTime(new Date('2026-07-05T23:05:00Z'))
+  const dayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+  const today = new Intl.DateTimeFormat('en-GB', { weekday: 'long', timeZone: 'Europe/London' }).format()
+  const tomorrow = dayNames[(dayNames.indexOf(today) + 1) % 7]
   await publicPage.goto(publicLink)
   await publicPage.getByText('No published timetable is available.').waitFor()
   assert.equal((await guest.request.get(publicData)).status(), 404)
@@ -120,10 +122,10 @@ try {
   await publicPage.locator('.customer-sessions').getByText('Synthetic second session').waitFor()
   await button(publicPage, 'Grid view').click()
   assert.equal(await button(publicPage, 'Today').getAttribute('aria-pressed'), 'true')
-  assert.equal(await publicPage.getByRole('heading', { name: 'Monday Today' }).count(), 1)
-  assert.equal(await publicPage.getByRole('heading', { name: 'Tuesday' }).count(), 0)
+  assert.equal(await publicPage.getByRole('heading', { name: new RegExp(today + '.*Today') }).count(), 1)
+  assert.equal(await publicPage.getByRole('heading', { name: new RegExp(tomorrow) }).count(), 0)
   await button(publicPage, 'Full week').click()
-  await publicPage.getByRole('heading', { name: 'Tuesday' }).waitFor()
+  await publicPage.getByRole('heading', { name: new RegExp(tomorrow) }).waitFor()
 
   await button(a, 'Copy link').click()
   await a.getByText('Public link copied.').waitFor()
@@ -144,7 +146,7 @@ try {
 
   const publicBody = await (await guest.request.get(publicData)).json()
   assert.deepEqual(Object.keys(publicBody.pools[0]).sort(),
-    ['admissionsPolicy', 'hours', 'id', 'interval', 'laneCount', 'name', 'sessions', 'subtitle', 'title', 'venueAddress'])
+    ['admissionsPolicy', 'dates', 'hours', 'id', 'interval', 'laneCount', 'name', 'notices', 'programme', 'sessions', 'subtitle', 'title', 'today', 'venueAddress'])
   assert.deepEqual(Object.keys(publicBody.pools[0].sessions[0]).sort(), ['activity', 'area', 'bounds', 'colour', 'day', 'end', 'start'])
   assert.doesNotMatch(JSON.stringify(publicBody), /INTERNAL TYPE LABEL|staff-booking-id/)
   await button(a, 'Close').click()
@@ -171,16 +173,20 @@ try {
 
   await operation(b, 'edit', pool, { changes: [[key, draft('Synthetic private draft'), next]] })
   const beforeRestore = (await api(b, 'state')).data.entries
+  const liveBeforeRestore = await (await guest.request.get(publicData)).json()
   await a.getByText('The draft or current publication changed. Refresh the preview to continue.').waitFor()
   await a.getByText('Publication history', { exact: true }).click()
+  await button(a, 'Open version history').click()
+  await a.locator('.beta-manage-row').filter({ hasText: 'First version' }).getByRole('button', { name: 'Preview version' }).first().click()
+  await a.getByRole('button', { name: 'Restore as new draft' }).waitFor()
   a.once('dialog', dialog => dialog.accept())
-  await button(a, 'Restore previous publication').click()
-  await a.getByText('Previous publication restored. The draft is unchanged.').waitFor()
-  await frame.getByText('Synthetic second session').waitFor({ timeout: 60_000 })
-  assert.deepEqual((await api(b, 'state')).data.entries, beforeRestore)
-  assert.deepEqual(await (await guest.request.get(publicData)).json(), publicBody)
+  await button(a, 'Restore as new draft').click()
+  await a.locator('#beta-tabs').getByText('Editing programme').waitFor()
+  await button(a, 'Back to standard draft').click()
+  const afterRestore = (await api(b, 'state')).data.entries
+  assert.deepEqual(afterRestore.filter(([key]) => key === 'roster' || key.startsWith(pool + '/')), beforeRestore.filter(([key]) => key === 'roster' || key.startsWith(pool + '/')))
+  assert.deepEqual(await (await guest.request.get(publicData)).json(), liveBeforeRestore)
   assert.equal(await frame.getByText('Synthetic private draft').count(), 0)
-  await button(a, 'Close').click()
   await a.getByText('newer draft changes', { exact: false }).waitFor()
 
   const other = randomUUID()

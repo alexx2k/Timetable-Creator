@@ -100,7 +100,6 @@ async function showPublication(pool, feedback = '') {
     const { history, preview, changes } = data;
     message.textContent = feedback;
     const current = history[0];
-    const previous = history[1];
     const label = document.createElement('p');
     label.textContent = current ? 'Last published ' + publicationDate.format(current.saved) : 'This pool is unpublished.';
     content.append(label);
@@ -118,14 +117,14 @@ async function showPublication(pool, feedback = '') {
       const panel = openPublication;
       if (panel?.submitting) return;
       panel.submitting = true;
-      message.textContent = command === 'publish' ? 'Publishing…' : 'Restoring publication…';
+      message.textContent = 'Publishing…';
       checkPublicationPreview();
       try {
         const status = await publicationRequest('publication', { ...preview, pool, command, target });
         if ((beta.publications.get(pool)?.id || 0) < status.id) beta.publications.set(pool, status);
         renderPoolTabs();
         if (content.isConnected && betaDialog.open) {
-          showPublication(pool, command === 'publish' ? 'Timetable published.' : 'Previous publication restored. The draft is unchanged.');
+          showPublication(pool, 'Timetable published.');
         }
       } catch (error) {
         if (content.isConnected && betaDialog.open) {
@@ -144,7 +143,10 @@ async function showPublication(pool, feedback = '') {
     const customerView = TimetablePublic.mount(customerRoot, { centreName: beta.centreName, pools: [data.pool] });
     openPublication = { pool, preview, confirm: confirmButton, message, customerView };
     controls.append(confirmButton);
-    if (current) sharePublication(content, data.pool, message);
+    if (current) {
+      sharePublication(content, data.pool, message);
+      content.append(uiButton('QR code', () => showPoolQR(pool)));
+    }
     if (current || beta.publications.size) sharePublication(content, null, message);
     if (history.length) {
       const details = document.createElement('details');
@@ -159,11 +161,7 @@ async function showPublication(pool, feedback = '') {
         list.append(row);
       }
       details.append(list);
-      if (previous) details.append(uiButton('Restore previous publication', () => {
-        if (confirm('Restore the publication from ' + publicationDate.format(previous.saved) + '? The current public timetable will change.')) {
-          save('restore', previous.id);
-        }
-      }));
+      details.append(uiButton('Open version history', () => showManagement(pool, 'Version history')));
       content.append(details);
     }
     checkPublicationPreview();

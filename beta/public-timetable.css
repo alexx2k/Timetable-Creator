@@ -165,3 +165,7 @@
   .customer-grid-hint { display: block; }
   .customer-view-controls { justify-content: start; }
 }
+
+.customer-day .customer-notice, .customer-grid-day .customer-notice {
+  color: inherit; font-weight: 650; margin-block: 4px; overflow-wrap: anywhere;
+}

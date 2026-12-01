@@ -1,10 +1,10 @@
 {
   "name": "fslt-timetable-creator",
-  "version": "3.0.0-beta.6",
+  "version": "3.1.0",
   "private": true,
   "scripts": {
     "build:beta": "node beta/build.mjs",
-    "test:beta": "node tests/beta-workspace.mjs && node tests/beta-browser.mjs && node tests/beta-publication.mjs",
+    "test:beta": "node tests/beta-workspace.mjs && node tests/beta-browser.mjs && node tests/beta-publication.mjs && node tests/beta-management.mjs",
     "dev:beta": "node beta/dev.mjs"
   },
   "devDependencies": {

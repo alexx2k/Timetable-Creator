@@ -7,7 +7,7 @@ export { Workspace }
 const json = (data, status = 200) => Response.json(data, { status })
 const publicPaths = new Set(['/login.html', '/css/app.css', '/css/ui.css', '/css/beta.css', '/js/login.js', '/fslt-logo.png'])
 const customerAssets = new Set(['/css/public-timetable.css', '/js/public-renderer.js', '/js/public-page.js'])
-const methods = { 'publication-preview': 'GET', publication: 'POST', login: 'POST', logout: 'POST', session: 'GET', state: 'GET', history: 'GET', live: 'GET', operation: 'POST' }
+const methods = { management: 'GET', manage: 'POST', 'publication-preview': 'GET', publication: 'POST', login: 'POST', logout: 'POST', session: 'GET', state: 'GET', history: 'GET', live: 'GET', operation: 'POST' }
 
 function secure(response, frameAncestors = "'none'") {
   if (response.status === 101) return response

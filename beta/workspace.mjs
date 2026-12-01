@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers'
 import { bookingDuringClosure, centreDetails, defaultPool, entityId, validChange, validOp, validRoster } from './model.mjs'
 import { customerSnapshot, customerView, publicationChanges, publicationFormat, publicationLimit } from './publication.mjs'
+import { Management, Rejected } from './management.mjs'
 import { credentials, verifier } from './auth.mjs'
 
 const HISTORY_LIMIT = 120
@@ -31,13 +32,6 @@ export async function readJson(request, maxLength = BODY_LIMIT) {
   }
 }
 
-class Rejected extends Error {
-  constructor(message, status = 400) {
-    super(message)
-    this.status = status
-  }
-}
-
 export class Workspace extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env)
@@ -57,6 +51,7 @@ export class Workspace extends DurableObject {
       CREATE INDEX IF NOT EXISTS publication_pool ON publication (pool, id DESC);
       CREATE TABLE IF NOT EXISTS login_limit (id INTEGER PRIMARY KEY CHECK (id = 1), expires INTEGER NOT NULL, attempts INTEGER NOT NULL);
     `)
+    this.management = new Management(this)
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'))
   }
 
@@ -95,10 +90,12 @@ export class Workspace extends DurableObject {
 
   snapshot(centre) {
     const roster = this.entity('roster')
+    const programmes = this.management.records()
     return {
       type: 'snapshot', centre, centreName: centreDetails(centre).venueName, ...this.work(),
       publications: this.publicationStatuses(),
-      entries: [['roster', roster.value, roster.rev], ...roster.value.flatMap(pool => this.entries(pool.id))],
+      entries: [['roster', roster.value, roster.rev], ...roster.value.flatMap(pool => this.entries(pool.id)), ...programmes,
+        ...programmes.flatMap(([, item]) => item ? this.entries(item.id) : [])],
     }
   }
 
@@ -138,7 +135,7 @@ export class Workspace extends DurableObject {
     if (action === 'throttle') return this.allowLogin()
     const centre = request.headers.get('X-Beta-Centre')
     if (action === 'published' && request.method === 'GET' && centreDetails(centre)) {
-      return this.published(centre, url.searchParams.get('pool'))
+      return this.management.publicViews(centreDetails(centre).venueName, url.searchParams.get('pool'))
     }
     const token = request.headers.get('X-Beta-Token')
     if (!centreDetails(centre) || !/^[a-f0-9]{64}$/.test(token || '')) return result({ error: 'Sign in to continue.' }, 401)
@@ -167,6 +164,20 @@ export class Workspace extends DurableObject {
       this.send(server, this.snapshot(centre))
       this.presence()
       return new Response(null, { status: 101, webSocket: client })
+    }
+    if (action === 'management' || action === 'manage') {
+      try {
+        if (action === 'management') return result(this.management.read(url.searchParams.get('pool'), url))
+        let body
+        try { body = await readJson(request, 8192) } catch { throw new Rejected('Invalid timetable request.') }
+        if (!this.validSession(centre, token)) throw new Rejected('Sign in to continue.', 401)
+        const message = this.ctx.storage.transactionSync(() => this.management.mutate(centre, body))
+        if (message.type === 'change') for (const socket of this.liveSockets()) this.send(socket, message)
+        return result(message)
+      } catch (error) {
+        if (error instanceof Rejected) return result({ error: error.message }, error.status)
+        throw error
+      }
     }
     if (action === 'publication-preview' || action === 'publication') {
       try {
@@ -215,20 +226,6 @@ export class Workspace extends DurableObject {
     ).toArray()
   }
 
-  published(centre, pool) {
-    if (pool !== null && !entityId.test(pool)) return result({ error: 'Timetable unavailable.' }, 404)
-    const rows = pool === null
-      ? this.sql.exec(`
-        SELECT pool, snapshot FROM publication
-        WHERE id IN (SELECT MAX(id) FROM publication GROUP BY pool)
-        ORDER BY pool
-      `).toArray()
-      : [this.row('SELECT pool, snapshot FROM publication WHERE pool = ? ORDER BY id DESC LIMIT 1', pool)].filter(Boolean)
-    if (!rows.length) return result({ error: 'No published timetable is available.' }, 404)
-    const pools = rows.map(row => customerView(row.pool, JSON.parse(row.snapshot)))
-    return result({ centreName: centreDetails(centre).venueName, pools: pools.sort((a, b) => a.name.localeCompare(b.name)) })
-  }
-
   previewProof(token, claims) {
     return verifier(credentials(this.env).pepper, JSON.stringify([token, publicationFormat, ...claims]))
   }
@@ -250,41 +247,33 @@ export class Workspace extends DurableObject {
   async changePublication(centre, token, body) {
     if (!body || typeof body.pool !== 'string' || !entityId.test(body.pool) ||
         !Number.isSafeInteger(body.current) || body.current < 0) throw new Rejected('Invalid publication request.')
-    const { pool, command, current, revision, expires, proof, target } = body
+    const { pool, command, current, revision, expires, proof } = body
     const stale = 'The draft or current publication changed, or the preview expired. Refresh the preview to continue.'
     if (command === 'publish') {
       if (!Number.isSafeInteger(revision) || !Number.isSafeInteger(expires) || expires < Date.now() ||
           await this.previewProof(token, [pool, revision, current, expires]) !== proof) throw new Rejected(stale, 409)
-    } else if (command !== 'restore' || !Number.isSafeInteger(target)) {
+    } else {
       throw new Rejected('Invalid publication request.')
     }
     if (!this.validSession(centre, token)) throw new Rejected('Sign in to continue.', 401)
     const status = this.ctx.storage.transactionSync(() => {
       const latest = this.sql.exec('SELECT id, source, snapshot FROM publication WHERE pool = ? ORDER BY id DESC LIMIT 2', pool).toArray()
       if ((latest[0]?.id || 0) !== current) throw new Rejected(stale, 409)
-      let source, snapshot, restoredFrom
-      if (command === 'publish') {
-        const draft = this.publicDraft(pool)
-        if (draft.revision !== revision) throw new Rejected(stale, 409)
-        source = revision
-        snapshot = JSON.stringify(draft.snapshot)
-        restoredFrom = null
-      } else {
-        const previous = latest[1]
-        if (!previous || previous.id !== target) throw new Rejected('Refresh the publication history and try again.', 409)
-        source = previous.source
-        snapshot = previous.snapshot
-        restoredFrom = target
-      }
+      const draft = this.publicDraft(pool)
+      if (draft.revision !== revision) throw new Rejected(stale, 409)
+      const source = revision
+      const snapshot = JSON.stringify(draft.snapshot)
       const saved = Date.now()
       const { id } = this.row(
         'INSERT INTO publication (pool, saved, source, restored_from, snapshot) VALUES (?, ?, ?, ?, ?) RETURNING id',
-        pool, saved, source, restoredFrom, snapshot,
+        pool, saved, source, null, snapshot,
       )
       this.sql.exec(
         'DELETE FROM publication WHERE pool = ? AND id NOT IN (SELECT id FROM publication WHERE pool = ? ORDER BY id DESC LIMIT ?)',
         pool, pool, publicationLimit,
       )
+      this.management.validatePublishedExceptions(pool)
+      this.management.saveVersion(pool, pool, 'published', this.entries(pool), draft.snapshot, saved)
       return { pool, id, saved, source }
     })
     for (const socket of this.liveSockets()) this.send(socket, { type: 'publication', status })
@@ -339,7 +328,7 @@ export class Workspace extends DurableObject {
     const target = next.find(item => item.id === op.pool)
     let entries = []
     if (creating) {
-      if (pool || roster.length >= 12) throw new Rejected('This workspace can hold up to 12 timetables, including archived timetables.')
+      if (pool || this.management.meta(op.pool) || this.entries(op.pool).length || roster.length >= 12) throw new Rejected('This workspace can hold up to 12 timetables, including archived timetables.')
       next.push({ id: op.pool, name: op.name, archived: false })
       if (command === 'duplicate') {
         if (!roster.some(item => item.id === op.from && !item.archived)) throw new Rejected('The source timetable is unavailable.')
@@ -440,7 +429,9 @@ export class Workspace extends DurableObject {
     const transaction = this.ctx.storage.transactionSync(() => {
       const work = this.work()
       const roster = this.entity('roster')
-      const existing = roster.value.find(item => item.id === op.pool)
+      const programme = this.management.meta(op.pool)
+      const parent = programme && roster.value.find(item => item.id === programme.pool)
+      const existing = programme ? parent : roster.value.find(item => item.id === op.pool)
       let changes
       let description
       if (op.command === 'edit' || op.command === 'restore') {
@@ -448,6 +439,7 @@ export class Workspace extends DurableObject {
         changes = op.command === 'restore' ? this.restore(op, work.revision) : this.cleanChanges(op, op.pool)
         description = op.command === 'restore' ? 'Restored an earlier timetable version' : this.describe(changes)
       } else {
+        if (programme) throw new Rejected('Use Manage timetables to edit this programme.')
         if (op.expected !== roster.rev) throw new Rejected('The list of timetables changed. Review it and try again.', 409)
         changes = this.poolChanges(centre, op, roster.value)
         description = {
@@ -459,6 +451,9 @@ export class Workspace extends DurableObject {
       this.validatePool(op.pool, changes)
       const saved = Date.now()
       const revision = work.revision + 1
+      if ((op.command === 'edit' && changes.length) || op.command === 'restore') {
+        this.management.recover(op.pool, saved, op.command === 'restore')
+      }
       const before = changes.map(([key, value]) => [key, this.entity(key).value, value])
       for (const [key, value] of changes) this.write(key, value, revision)
       this.sql.exec('UPDATE work SET revision = ?, saved = ? WHERE id = 1', revision, saved)

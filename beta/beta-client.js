@@ -61,6 +61,19 @@ function updateBetaStatus() {
   checkPublicationPreview();
 }
 
+function programmeRecords(records = beta.records) {
+  return [...records].filter(([key, row]) => key.startsWith('~programme/') && row.value).map(([, row]) => row.value);
+}
+
+function editorPools() {
+  const pools = activePools();
+  return [...pools, ...programmeRecords().filter(item => pools.some(pool => pool.id === item.pool))];
+}
+
+function physicalPool() {
+  return programmeRecords().find(item => item.id === beta.pool)?.pool || beta.pool;
+}
+
 function activePools(records = beta.records) {
   return (records.get('roster')?.value || []).filter(pool => !pool.archived);
 }
@@ -126,7 +139,7 @@ function refreshBetaEditor(force = false) {
     updateBetaStatus();
     return;
   }
-  const pools = activePools();
+  const pools = editorPools();
   const pool = pools.find(item => item.id === beta.pool) || pools[0];
   if (!pool) return;
   const switched = beta.pool !== pool.id || state.projectId !== pool.id;
@@ -171,6 +184,11 @@ function acceptEntries(message) {
     beta.connected = true;
     beta.retry = 500;
   } else if (message.type === 'change') {
+    if (message.removedProgramme && message.revision >= beta.revision) {
+      for (const [key, row] of beta.records) {
+        if (key.startsWith(message.removedProgramme + '/') && row.rev <= message.revision) beta.records.delete(key);
+      }
+    }
     for (const [key, value, rev] of message.entries) {
       if ((beta.records.get(key)?.rev || 0) < rev) beta.records.set(key, { value, rev });
     }
@@ -481,8 +499,9 @@ function showArchived() {
 function renderPoolTabs() {
   const tabs = $('beta-tabs');
   const active = activePools();
-  const selected = active.find(pool => pool.id === beta.pool);
-  const label = selected && publicationLabel(selected.id);
+  const selected = active.find(pool => pool.id === physicalPool());
+  const programme = programmeRecords().find(item => item.id === beta.pool);
+  const label = programme ? 'Editing programme · ' + programme.name : selected && publicationLabel(selected.id);
   const signature = JSON.stringify([active, beta.pool, beta.rejected.length, label]);
   if (tabs.dataset.signature === signature) return;
   tabs.dataset.signature = signature;
@@ -491,13 +510,16 @@ function renderPoolTabs() {
       beta.pool = pool.id;
       refreshBetaEditor(true);
     });
-    button.setAttribute('aria-current', String(pool.id === beta.pool));
+    button.setAttribute('aria-current', String(pool.id === physicalPool()));
     return button;
   });
   buttons.push(uiButton('+ New pool', () => namePool('create')));
   if (selected) {
-    buttons.push(uiButton('Timetable actions', () => showPoolActions(selected)));
-    buttons.push(uiButton('Preview & publish', () => showPublication(selected.id), ''));
+    if (!programme) {
+      buttons.push(uiButton('Timetable actions', () => showPoolActions(selected)));
+      buttons.push(uiButton('Preview & publish', () => showPublication(selected.id), ''));
+    } else buttons.push(uiButton('Back to standard draft', () => editProgramme(selected.id)));
+    buttons.push(uiButton('Manage timetables', () => showManagement(selected.id)));
     const status = document.createElement('span');
     status.className = 'beta-publication-status';
     status.textContent = label;
@@ -535,38 +557,8 @@ function reviewRejected() {
   }));
 }
 
-async function showVersionHistory() {
-  const pool = beta.pool;
-  const seenRevision = beta.revision;
-  const { content } = showBetaDialog('Version history');
-  content.textContent = 'Loading history…';
-  try {
-    const response = await fetch('api/history?pool=' + encodeURIComponent(pool));
-    if (!response.ok) throw new Error();
-    const history = await response.json();
-    content.replaceChildren();
-    if (!history.length) {
-      content.textContent = 'No changes have been recorded for this timetable yet.';
-      return;
-    }
-    const list = document.createElement('ul');
-    const restore = target => {
-      if (!beta.connected || beta.queue.length) return betaNotice('Wait until the current changes finish saving.');
-      if (!confirm('Restore the timetable to this point? A new version will be added to history.')) return;
-      betaDialog.close();
-      enqueueOperation(makeOperation('restore', pool, { target, expected: seenRevision }));
-    };
-    for (const item of history) {
-      const row = document.createElement('li');
-      const at = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', dateStyle: 'short', timeStyle: 'short' }).format(item.saved);
-      row.append(document.createTextNode(at + ' · ' + item.description + ' '));
-      row.append(uiButton('Restore before this change', () => restore(item.rev - 1)));
-      list.append(row);
-    }
-    content.append(list);
-  } catch {
-    content.textContent = 'History is unavailable. Try again when connected.';
-  }
+function showVersionHistory() {
+  showManagement(physicalPool(), 'Version history');
 }
 
 function makeGapFields() {
@@ -631,11 +623,11 @@ renderSheet = function () {
   });
 };
 
-async function printPools(ids) {
+async function printPools(ids, includeQR = false) {
   if (beta.queue.length || beta.rejected.length) {
     if (!confirm('Some changes are unsaved. Print the last saved version?')) return;
   }
-  const pools = activePools().filter(pool => ids.includes(pool.id));
+  const pools = editorPools().filter(pool => ids.includes(pool.id));
   if (!pools.length) return;
   const originalState = state;
   const originalSelection = selectedId;
@@ -654,6 +646,16 @@ async function printPools(ids) {
     selectedId = originalSelection;
     renderSheet();
   }
+  if (includeQR) {
+    for (const [index, pool] of pools.entries()) {
+      const parent = pool.pool || pool.id;
+      if (await hasPublicTimetable(parent)) copies[index].append(await printQR(parent));
+    }
+  }
+  await printSheets(copies);
+}
+
+async function printSheets(copies) {
   betaPrint.replaceChildren(...copies);
   try {
     await Promise.all([...betaPrint.querySelectorAll('img')].map(image => image.decode()));
@@ -669,10 +671,12 @@ async function printPools(ids) {
 
 function showPrintMenu() {
   const { content, controls } = showBetaDialog('Print / PDF');
-  const pools = activePools();
+  const pools = editorPools().filter(pool => !pool.pool || pool.id === beta.pool);
+  const qr = document.createElement('input');
+  qr.type = 'checkbox';
   const print = ids => {
     betaDialog.close();
-    printPools(ids);
+    printPools(ids, qr.checked).catch(error => betaNotice(error.message));
   };
   const options = document.createElement('fieldset');
   const legend = document.createElement('legend');
@@ -688,7 +692,11 @@ function showPrintMenu() {
     label.append(input, document.createTextNode(pool.name));
     options.append(label);
   }
-  content.append(options);
+  const qrLabel = document.createElement('label');
+  qrLabel.className = 'beta-print-choice';
+  qrLabel.append(qr, document.createTextNode('Include QR code for published pools'));
+  content.append(options, qrLabel);
+  addPrintDates(content, physicalPool(), qr);
   controls.append(
     uiButton('Print current', () => print([beta.pool])),
     uiButton('Print selected', () => {

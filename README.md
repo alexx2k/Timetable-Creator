@@ -36,6 +36,10 @@ The application uses plain browser JavaScript with no framework or build step. S
 
 The Settings panel keeps the standard venue, contact and admission-policy fields for quick changes. **Edit with Markdown** opens a larger modal editor when line breaks, bold, italics or lists are needed. Markdown changes are held as a draft until **Apply changes** is pressed; cancelling leaves the current footer untouched.
 
+## Staff beta 3.1
+
+In the pool editor, choose **Manage timetables** to preview the current publication, prepare a seasonal programme, schedule a temporary change or recover an earlier version. The existing **Preview & publish** action publishes the standard weekly draft. See the [3.1 staff and deployment guide](BETA_MANAGEMENT.md).
+
 ## Validation
 
 GitHub Actions runs two checks on pushes and pull requests:

@@ -91,7 +91,7 @@ try {
   await status(b)
   assert.match(await b.locator('#bookingsList').textContent(), /Synthetic session/)
   await btn(a, 'Version history').click()
-  await a.getByRole('dialog').getByText('Created timetable', { exact: false }).waitFor()
+  await a.getByRole('dialog').getByRole('heading', { name: 'Version history' }).waitFor()
   await btn(a, 'Close').click()
 
   await a.evaluate(() => {
