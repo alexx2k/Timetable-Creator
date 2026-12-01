@@ -1,4 +1,13 @@
-# Timetable Creator 3.0 beta
+# Timetable Creator staff beta
+
+## 3.1.0 · Advanced timetable management
+
+- Released on 1 December 2026 to the existing `timetable-collaborative-beta` Worker. Deployment `986218af-3450-44a3-be6d-b4d16661939f` serves version `ad27ee52-bcc9-4130-83cb-72e7b973acf9` on the original beta routes.
+- [Staff and rollout guide](BETA_MANAGEMENT.md) covers version recovery, seasonal programme approval, temporary changes, QR codes and dated printing.
+- [Validation run](https://github.com/alexx2k/Timetable-Creator/actions/runs/46552932230) passed the original, collaborative, publication and management suites using isolated data. After deployment, the beta sign-in page reported 3.1.0 and the existing demo embed rendered its dated grid and both format controls.
+- The production Worker version and `main` commit matched their values before rollout.
+
+## Earlier 3.0 beta releases
 
 ## Published timetable formats
 
